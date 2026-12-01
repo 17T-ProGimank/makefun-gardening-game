@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunpetal Acres — a gardening game</title>
+<link rel="stylesheet" href="css/garden.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>🌻 Sunpetal Acres</h1>
+    <p class="tagline">Plant, water, harvest — earn the Sunpetal Star before the season ends.</p>
+  </div>
+  <div class="stats">
+    <span id="day-label" class="stat">Day 1 of 14</span>
+    <span id="coins" class="stat coins">🪙 40</span>
+    <span id="earned" class="stat">Earned 0🪙 / 250🪙</span>
+  </div>
+</header>
+<main id="layout" class="layout">
+  <section class="garden-wrap">
+    <canvas id="garden-canvas" width="760" height="600"></canvas>
+    <p class="controls">
+      Click a bed with your tool · <b>1</b> Trowel · <b>2</b> Watering Can · <b>3</b> Harvest ·
+      <b>4</b> Compost · <b>A–F</b> pick a seed · <b>Enter</b> End Day · <b>S</b> Sell harvest
+    </p>
+    <p class="howto">
+      Seeds need watered days to grow — a bed only grows while its blue moisture bar is up.
+      Rain waters every bed for free. Rich soil (★★★) grows a bonus point each watered day.
+      Harvesting wears the soil down; compost restores it. Ember Tomatoes pay double all season.
+    </p>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
