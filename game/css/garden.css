@@ -1,0 +1,294 @@
+/* garden.css — the look of Sunpetal Acres: warm soil, leafy greens,
+   and panels that stay out of the beds' way. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f2f7e9;
+  color: #2f3b2c;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: #3e6b34;
+  color: #fff;
+  flex-wrap: wrap;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: 0.5px;
+}
+
+.tagline {
+  margin: 2px 0 0;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stat {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.stat.coins {
+  background: #ffd54f;
+  color: #4e342e;
+}
+
+.layout {
+  display: flex;
+  gap: 16px;
+  padding: 16px 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+  align-items: flex-start;
+}
+
+.garden-wrap {
+  flex: 0 0 760px;
+}
+
+#garden-canvas {
+  display: block;
+  width: 760px;
+  height: 600px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(46, 80, 40, 0.25);
+  cursor: pointer;
+  background: #8fce7d;
+}
+
+.controls {
+  margin: 10px 2px 4px;
+  font-size: 13px;
+}
+
+.howto {
+  margin: 4px 2px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5a6b57;
+}
+
+.panels {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #d8e2cc;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 2px 8px rgba(46, 80, 40, 0.08);
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #3e6b34;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #7a8a76;
+}
+
+.tool-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tool-btn, .buy-btn, .sell-btn, .end-day-btn, .again-btn {
+  border: 1px solid #c8d8bd;
+  background: #f6f9f0;
+  border-radius: 9px;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  color: #2f3b2c;
+}
+
+.tool-btn:hover, .buy-btn:hover, .sell-btn:hover { background: #eef4e2; }
+
+.tool-btn.active {
+  background: #3e6b34;
+  color: #fff;
+  border-color: #3e6b34;
+}
+
+.seed-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.seed-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #c8d8bd;
+  background: #fbfdf6;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  color: #2f3b2c;
+}
+
+.seed-card.selected {
+  border-color: #3e6b34;
+  background: #e6f0da;
+  box-shadow: 0 0 0 2px #3e6b34 inset;
+}
+
+.seed-card.bounty .seed-name::after {
+  content: " ⭐";
+}
+
+.seed-count { color: #7a8a76; font-size: 12px; }
+
+.buy-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.buy-btn { flex: 1; }
+
+.basket-list p { margin: 4px 0; font-size: 14px; }
+.basket-list .empty { color: #7a8a76; font-size: 13px; }
+
+.sell-btn {
+  width: 100%;
+  margin-top: 8px;
+  background: #ffd54f;
+  border-color: #e0a800;
+  font-weight: 700;
+}
+
+.sell-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.cal-day {
+  text-align: center;
+  font-size: 13px;
+  padding: 7px 2px;
+  border-radius: 8px;
+  background: #f2f7e9;
+  border: 1px solid #dfe8d2;
+}
+
+.cal-day.past { opacity: 0.45; }
+.cal-day.today {
+  background: #ffd54f;
+  border-color: #e0a800;
+  font-weight: 800;
+}
+
+.bounty, .goal {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.goal-bar {
+  height: 10px;
+  background: #e8efe0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.goal-fill {
+  height: 100%;
+  width: 0;
+  background: #7cb342;
+  transition: width 0.3s;
+}
+
+.end-day-btn {
+  width: 100%;
+  background: #5d4037;
+  color: #fff;
+  border-color: #5d4037;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 12px;
+}
+
+.end-day-btn:disabled { opacity: 0.5; cursor: default; }
+
+.log {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #55654f;
+  max-height: 150px;
+  overflow: hidden;
+}
+
+.log li { margin-bottom: 3px; }
+.log li:first-child { color: #2f3b2c; font-weight: 600; }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 45, 25, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
+  z-index: 10;
+}
+
+.overlay.hidden { display: none; }
+
+.overlay h2 { margin: 0; font-size: 34px; }
+.overlay-stars { font-size: 40px; margin: 0; color: #ffd54f; letter-spacing: 6px; }
+.overlay-text { font-size: 16px; margin: 0 0 8px; }
+
+.again-btn {
+  background: #ffd54f;
+  border-color: #e0a800;
+  font-weight: 700;
+  padding: 12px 22px;
+  font-size: 15px;
+}
