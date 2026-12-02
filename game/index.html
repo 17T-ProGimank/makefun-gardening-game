@@ -2,81 +2,95 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Emberbrook Garden — a gardening game</title>
+<meta name="viewport" content="width=1280, initial-scale=1">
+<title>Sunrise Terraces — a terraced hillside garden game</title>
 <link rel="stylesheet" href="css/garden.css">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><span class="brand-flower">&#127803;</span><span id="game-title">Emberbrook Garden</span></div>
-    <div class="top-stat" id="stat-day">Day 1 of 14</div>
-    <div class="top-stat" id="stat-season">Emberbrook Season</div>
-    <div class="top-stat" id="stat-weather">&#9728;&#65039; Sunny</div>
-    <div class="top-stat coins" id="stat-coins">&#129689; 40</div>
-    <div class="top-goal">
-      <div class="goal-line" id="goal-coins">Earned 0 / 300 &#129689;</div>
-      <div class="goal-line" id="goal-beauty">Beauty 0 / 40 &#127799;</div>
-      <div class="goal-bar"><div class="goal-fill" id="goal-fill"></div></div>
+    <div class="brand"><span class="sun-icon">&#9728;</span><span id="game-title">Sunrise Terraces</span></div>
+    <div class="pill" id="day-pill">Day 1 of 14</div>
+    <div class="pill" id="season-pill">Sunrise Season</div>
+    <div class="pill" id="weather-pill">&#9728; Sunny</div>
+    <div class="pill coins" id="coins-pill">&#9679; 120</div>
+    <div class="goal-box">
+      <div class="goal-line"><span>Earned <b id="earned-val">0</b> / <span id="coin-goal-val">300</span> &#9679;</span></div>
+      <div class="goal-line"><span>Beauty <b id="beauty-val">0</b> / <span id="beauty-goal-val">40</span> &#10086;</span></div>
+      <div class="goal-bar"><div id="goal-fill"></div></div>
     </div>
   </header>
 
-  <div id="middle">
-    <aside id="left-panel" class="panel">
-      <h2>&#127793; Seed Pouch</h2>
-      <p class="panel-note">Click a seed to pick it, then plant with the trowel. Keys A&ndash;J pick seeds.</p>
-      <ul id="seed-list"></ul>
-      <h2>&#129530; Tools</h2>
-      <div id="tool-row">
-        <button class="tool-btn" data-tool="trowel" title="Plant the selected seed (key 1)">&#9935; Trowel</button>
-        <button class="tool-btn" data-tool="can" title="Water a bed (key 2)">&#128167; Watering Can</button>
-        <button class="tool-btn" data-tool="hand" title="Harvest a ready crop (key 3)">&#9995; Harvest Hand</button>
-        <button class="tool-btn" data-tool="compost" title="Clear pests &amp; restore soil (key 4)">&#127793; Compost <span id="compost-count">5</span></button>
-      </div>
-      <p class="panel-note" id="tool-hint">Trowel: click an empty bed to plant.</p>
-      <h2>&#127876; Festival Goal</h2>
-      <p class="panel-note">Earn <b>300 coins</b> and <b>40 beauty</b> by the end of Day 14 to win the Emberbrook Festival! Flowers give beauty. Ember Tomatoes pay double.</p>
+  <div id="festival-banner" class="hidden">&#127881; SUNRISE FESTIVAL — Day 14! Goal met — the hillside is in bloom! &#127881;</div>
+
+  <main id="middle">
+    <aside id="left-panel">
+      <section class="panel" id="seed-panel">
+        <h2>&#127793; Seed Pouch</h2>
+        <p class="hint">Click a seed, then click a bed with the trowel. Keys 1&ndash;4 pick tools.</p>
+        <div id="seed-list"></div>
+      </section>
+      <section class="panel" id="tool-panel">
+        <h2>&#129521; Tools</h2>
+        <div id="tool-list"></div>
+        <p class="hint" id="tool-hint">Trowel: plant the selected seed.</p>
+      </section>
+      <section class="panel" id="festival-panel">
+        <h2>&#127984; Festival Goal</h2>
+        <p>Earn <b>300 coins</b> and <b>40 beauty</b> by the end of Day 14 to win the Sunrise Festival! Flowers give beauty. Rain waters every bed free.</p>
+      </section>
     </aside>
 
-    <main id="stage">
-      <canvas id="garden" width="720" height="600"></canvas>
-      <div id="stage-bar">
-        <span id="stage-status">Plant seeds, water them, harvest when they sparkle!</span>
-        <button id="end-day-btn" title="End the day (Enter)">&#127769; End Day (Enter)</button>
+    <section id="garden-wrap">
+      <canvas id="garden" width="810" height="574"></canvas>
+      <div id="garden-foot">
+        <span id="status-line">Day 1 — fresh beds at sunrise. Pick a seed and plant!</span>
+        <button id="end-day-btn">&#127769; End Day (Enter)</button>
       </div>
-    </main>
+    </section>
 
-    <aside id="right-panel" class="panel">
-      <h2>&#129521; Harvest Basket</h2>
-      <ul id="basket-list"></ul>
-      <div id="basket-total">Basket value: 0 coins</div>
-      <button id="sell-btn" title="Sell everything in the basket (key S)">Sell Basket (S)</button>
-      <h2>&#128722; Market Orders</h2>
-      <p class="panel-note">Fill orders for bonus coins. A new order arrives each morning.</p>
-      <div id="orders-board"></div>
+    <aside id="right-panel">
+      <section class="panel" id="basket-panel">
+        <h2>&#129521; Harvest Basket</h2>
+        <div id="basket-list"><p class="empty">Nothing harvested yet.</p></div>
+        <div id="basket-total">Basket value: 0 coins</div>
+        <button id="sell-btn">Sell Basket (S)</button>
+      </section>
+      <section class="panel" id="orders-panel">
+        <h2>&#128722; Market Orders</h2>
+        <p class="hint">Fill orders for bonus coins. A new order arrives each morning.</p>
+        <div id="order-list"></div>
+      </section>
+      <section class="panel" id="controls-panel">
+        <h2>Controls</h2>
+        <p class="controls">Click bed: plant / water / harvest<br>
+        <b>1</b> Trowel &nbsp;<b>2</b> Watering can<br>
+        <b>3</b> Harvest hand &nbsp;<b>4</b> Compost<br>
+        <b>S</b> Sell basket &nbsp;<b>Enter</b> End day<br>
+        Click a pest (&#128027;) to shoo it away.</p>
+      </section>
     </aside>
-  </div>
+  </main>
 
-  <footer id="calendar-strip" aria-label="Season calendar"></footer>
+  <footer id="calendar-bar">
+    <div id="calendar-label">Season Calendar</div>
+    <div id="calendar"></div>
+  </footer>
 </div>
 
-<div id="summary-overlay" class="overlay hidden">
-  <div class="overlay-card">
-    <h2 id="summary-title">Day 1 ends</h2>
-    <ul id="summary-lines"></ul>
-    <button id="summary-continue">Start Day 2 &rarr;</button>
-  </div>
-</div>
-
-<div id="festival-overlay" class="overlay hidden">
-  <div class="overlay-card festival-card">
-    <h2 id="festival-title">&#127881; Emberbrook Festival!</h2>
-    <p id="festival-text"></p>
-    <div id="festival-stats"></div>
-    <button id="festival-continue">Keep Gardening</button>
+<div id="summary-overlay" class="hidden">
+  <div id="summary-card">
+    <h2 id="summary-title">Day 1 complete</h2>
+    <div id="summary-body"></div>
+    <button id="summary-close">Keep Gardening</button>
   </div>
 </div>
 
-<script type="module" src="js/main.js"></script>
+<script src="js/crops.js"></script>
+<script src="js/garden.js"></script>
+<script src="js/render.js"></script>
+<script src="js/input.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>
