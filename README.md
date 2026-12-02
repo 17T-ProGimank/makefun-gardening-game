@@ -1,65 +1,29 @@
-# Emberbrook Garden 🌻
+# Sunrise Terraces
 
-[![make.fun](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
-[![make.fun rank](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/rank.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
-[![make.fun reward](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/reward.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
+[![make.fun · best-gardening-game-20261201-2200](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
+[![rank](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/rank.svg)](https://make.fun/leaderboard/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
+[![reward](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/reward.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
 
-A complete, original gardening game built for the [make.fun best gardening game bounty](https://make.fun/c/best-gardening-game-20261201-2200). Play it offline in any desktop browser — no network, no build step, no libraries.
-
-> Built with make.fun — try it yourself with referral code **m4psg5rh**: https://make.fun/r/m4psg5rh
+Sunrise Terraces is a small, original gardening game set on a terraced hillside at sunrise. Over fourteen days you plant, water, and harvest twelve different crops across thirty-six beds, fill market orders for bonus coins, chase off aphids, and work the soil with compost so the whole hillside is in bloom for the Sunrise Festival on day fourteen — earning 300 coins and 40 beauty wins the festival.
 
 ## How to play
 
-Serve the game and open it in a desktop browser:
+Open `game/index.html` in a desktop browser (or serve `game/` with any static server). No network connection is needed; everything the game loads lives under `game/`.
 
-```sh
-cd game
-python3 -m http.server 8000
-# open http://localhost:8000
-```
+- **Plant:** pick a seed from the Seed Pouch, then click a bed with the trowel (key `1`).
+- **Water:** switch to the watering can (key `2`) and click a thirsty bed. Rainy days water every bed for free.
+- **Harvest:** switch to the harvest hand (key `3`) and click a sparkling, fully grown crop. Harvests go into your basket.
+- **Sell:** press `S` to sell the basket. Filling a market order pays a bonus on top.
+- **Compost:** key `4` restores a bed's soil so the next crop grows strong.
+- **End the day:** press `Enter`. Crops grow overnight, a new order arrives each morning, and pests may appear — click an aphid to shoo it away.
+- **Win:** reach 300 coins earned and 40 beauty by the end of day 14 to win the Sunrise Festival.
 
-Or just open `game/index.html` after serving it from any static server.
-
-## The game
-
-You run a 30-bed garden through a 14-day season in Emberbrook. Plant seeds, water them, harvest when they sparkle, sell your produce, and win the festival.
-
-- **10 crops on different schedules (2–6 days):** Sunpetal Radish, Daisy, Cloud Carrot, Moonbean, Tulip, Ember Tomato (the season bounty — pays double), Starberry, Golden Corn, Sunflower and Pumpkin. Flowers earn beauty points.
-- **Market orders board:** fill orders for bonus coins; a fresh order arrives every morning.
-- **Pests:** aphids appear on random beds overnight — clear them with compost before the crop can grow again.
-- **Soil stars:** harvesting wears soil down; compost restores it to 3 stars for richer harvests.
-- **Weather that matters:** rain days water every bed for free; moisture carries between days, so a watered crop grows overnight.
-- **Festival goal:** earn **300 coins + 40 beauty by the end of Day 14** to win the Emberbrook Festival.
-
-## Controls
-
-- **Mouse:** click a bed to use the active tool; click a seed in the Seed Pouch to pick it.
-- **Keys 1–4:** Trowel / Watering Can / Harvest Hand / Compost
-- **Keys A–J:** pick a seed
-- **Enter:** end the day · **S:** sell the whole harvest basket
-
-## Files
-
-- `game/index.html` — page shell: top bar, seed pouch, garden canvas, basket, orders, season calendar
-- `game/css/garden.css` — bright cheerful styling, system fonts only
-- `game/js/crops.js` — the 10 crops, weather and the 14-day forecast
-- `game/js/garden.js` — the rules: planting, watering, harvesting, pests, soil, orders, days, festival
-- `game/js/render.js` — canvas drawing: soil beds, plants at every growth stage, the gardener with the watering can, droplets, sparkles, confetti
-- `game/js/input.js` — mouse clicks on beds and keyboard shortcuts
-- `game/js/ui.js` — HUD, seed list, basket, orders board, calendar strip, overlays
-- `game/js/main.js` — bootstrap, game loop, and `?shot=` staging for screenshots (`cover`, `planting`, `harvest`, `festival`)
-- `main.ts` — the Node 22 hand-in program (copies `game/` + `screenshots/` to `/output` and writes `dossier.json`)
-- `vendor/makefun-game.ts` — the make.fun library, copied unchanged from the kit
+Flowers (sunflower, tulip, daisy, lavender) give beauty; vegetables pay coins. Fast crops like radish pay off in a day or two, while pumpkin and corn take longer but pay much more — so every planting is a choice between quick coins now and a bigger harvest later in the season.
 
 ## Screenshots
 
-Staged with the game's own code via `?shot=`:
+The four screenshots under `screenshots/` are real renders of the game running in a browser: the cover shows a mid-season garden on a rainy day with the gardener watering, and the others show planting on day 1, a full harvest on day 12, and the festival on day 14.
 
-- `1-cover.jpg` — `?shot=cover`: Day 6, full garden, watering can in hand
-- `2-planting.jpg` — `?shot=planting`: Day 1, trowel out, first sprouts
-- `3-harvest.jpg` — `?shot=harvest`: Day 12, ready crops sparkling, basket full
-- `4-festival.jpg` — `?shot=festival`: Day 14, festival won, confetti
+## Entry
 
-## License
-
-MIT — see [LICENSE](LICENSE).
+Built for the make.fun bounty [Make the best gardening game](https://make.fun/bounty/best-gardening-game-20261201-2200). Referral code: `m4psg5rh`.
