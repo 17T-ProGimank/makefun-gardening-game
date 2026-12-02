@@ -1,230 +1,167 @@
-// main.js — boots Emberbrook Garden: builds the game state, wires input and UI,
-// runs the animation loop, and stages deterministic states for screenshots
-// (?shot=cover | planting | harvest | festival). No ?shot= means a fresh Day 1 game.
+/* Sunrise Terraces — boot, game loop, and staged demo scenes.
+   ?shot=cover | planting | harvest | festival sets up staged state on load.
+   No ?shot= means a normal fresh day-1 game. */
+(function () {
+  'use strict';
 
-import { CROPS, CROP_BY_ID, SEASON_DAYS } from './crops.js';
-import {
-  checkFestival, createGame, endDay, makeOrder, selectSeed, spawnConfetti,
-  stagePlot,
-} from './garden.js';
-import { drawGarden, updateEffects } from './render.js';
-import { attachCanvasInput, attachKeyboard, attachToolButtons } from './input.js';
-import { initUI, refreshAll, refreshTools, setStatus, showDaySummary, showFestival } from './ui.js';
+  var game, canvas, ctx;
+  var lastTime = 0;
 
-const canvas = document.getElementById('garden');
-const ctx = canvas.getContext('2d');
-const state = createGame();
+  function boot() {
+    game = GardenGame.newGame();
+    canvas = document.getElementById('garden');
+    ctx = canvas.getContext('2d');
+    GardenUI.init(game);
+    GardenInput.init(game, canvas, function () { GardenUI.refresh(); });
 
-initUI(state, { onEndDay });
-attachCanvasInput(canvas, state, (message) => {
-  setStatus(message);
-  refreshAll(state);
-});
-attachKeyboard(state, {
-  onToolChange: (tool) => {
-    refreshTools(state);
-    setStatus(`${tool === 'can' ? 'Watering Can' : tool === 'trowel' ? 'Trowel' : tool === 'hand' ? 'Harvest Hand' : 'Compost'} selected.`);
-  },
-  onSeedSelect: (cropId) => {
-    selectSeed(state, cropId);
-    setStatus(`${CROP_BY_ID[cropId].name} selected — plant it with the trowel.`);
-    refreshAll(state);
-  },
-  onEndDay,
-  onSell: () => {
-    import('./garden.js').then(({ sellBasket }) => {
-      setStatus(sellBasket(state));
-      refreshAll(state);
-    });
-  },
-});
-attachToolButtons(state, (tool) => {
-  refreshTools(state);
-  setStatus(`${tool} selected.`);
-});
+    var params = new URLSearchParams(window.location.search);
+    var shot = params.get('shot');
+    if (shot) stageShot(shot);
 
-function onEndDay() {
-  if (state.seasonOver) {
-    showFestival(state);
-    return;
+    GardenUI.refresh();
+    requestAnimationFrame(loop);
   }
-  const summary = endDay(state);
-  refreshAll(state);
-  showDaySummary(state, summary);
-  if (state.festivalMet && state.day <= SEASON_DAYS) {
-    spawnConfetti(state, 60);
+
+  function loop(t) {
+    var dt = Math.min(50, t - lastTime || 16);
+    lastTime = t;
+    updateAnims(dt);
+    GardenRender.draw(ctx, game, GardenInput.getHover(), t);
+    requestAnimationFrame(loop);
   }
-}
 
-// ---- game loop: animate sparkles, droplets, floats and confetti ----
-let lastT = 0;
-function frame(now) {
-  const dt = Math.min(50, now - lastT);
-  lastT = now;
-  updateEffects(state, dt);
-  drawGarden(ctx, state, now);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+  function updateAnims(dt) {
+    // floaters rise and fade
+    for (var i = game.floaters.length - 1; i >= 0; i--) {
+      game.floaters[i].life -= dt / 1200;
+      if (game.floaters[i].life <= 0) game.floaters.splice(i, 1);
+    }
+    for (var j = game.sparkles.length - 1; j >= 0; j--) {
+      game.sparkles[j].life -= dt / 900;
+      if (game.sparkles[j].life <= 0) game.sparkles.splice(j, 1);
+    }
+    for (var k = game.droplets.length - 1; k >= 0; k--) {
+      game.droplets[k].y += dt / 14;
+      game.droplets[k].life -= dt / 1100;
+      if (game.droplets[k].life <= 0) game.droplets.splice(k, 1);
+    }
+    // confetti falls
+    for (var c = game.confetti.length - 1; c >= 0; c--) {
+      game.confetti[c].y += dt / 22;
+      game.confetti[c].x += Math.sin(game.confetti[c].y / 30) * 0.8;
+      if (game.confetti[c].y > 580) game.confetti.splice(c, 1);
+    }
+    if (game.festivalWon || (game.day === game.totalDays)) {
+      if (game.confetti.length < 60 && Math.random() < 0.3) {
+        var colors = ['#ff7043', '#ffb300', '#7cb342', '#42a5f5', '#ab47bc', '#ffeb3b'];
+        game.confetti.push({
+          x: Math.random() * 810, y: -12,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+  }
 
-// ---- screenshot staging: deterministic states built with the game's own code ----
+  /* ---- staged scenes ---- */
+  function setPlot(col, row, cropId, age, moisture, soil, pest) {
+    var p = GardenGame.plotAt(game, col, row);
+    p.cropId = cropId; p.age = age;
+    p.moisture = moisture === undefined ? 100 : moisture;
+    p.soil = soil === undefined ? 100 : soil;
+    p.pest = !!pest;
+  }
 
-function plantRow(state, row, plan) {
-  plan.forEach(([cropId, age, moisture, soil, pest], col) => {
-    stagePlot(state, row * 6 + col, cropId, age, moisture, soil, pest);
-  });
-}
+  function stageShot(shot) {
+    if (shot === 'planting') {
+      // Day 1: fresh empty beds, a seed selected, trowel in hand
+      game.day = 1;
+      game.weather = GardenGame.weatherFor(1);
+      game.selectedSeed = 'tomato';
+      game.seeds.tomato = 3; game.seeds.sunflower = 2; game.seeds.corn = 2;
+      game.tool = 'trowel';
+      game.gardener.col = 1; game.gardener.row = 4;
+      setPlot(2, 2, 'radish', 0, 80, 100);
+      setPlot(3, 2, 'carrot', 0, 80, 100);
+      GardenInput.setStatus('Day 1 — pick a seed and plant it in a fresh bed!');
+    } else if (shot === 'cover') {
+      // Day ~6: full mid-season garden, gardener watering, HUD + calendar visible
+      game.day = 6;
+      game.coins = 187; game.earned = 187; game.beauty = 24;
+      game.weather = GardenGame.weatherFor(6); // rain day
+      game.selectedSeed = 'tomato';
+      game.tool = 'water';
+      game.gardener.col = 2; game.gardener.row = 3; game.gardener.watering = true;
+      var layout = [
+        ['radish', 2], ['daisy', 2], ['carrot', 2], ['bean', 2], ['tulip', 3], ['berry', 1],
+        ['sunflower', 2], ['carrot', 1], ['tomato', 3], ['corn', 2], ['pumpkin', 2], ['lavender', 1],
+        ['bean', 3], ['tulip', 2], ['radish', 0], ['tomato', 4], ['daisy', 1], ['berry', 3],
+        ['corn', 3], ['carrot', 3], ['sunflower', 4], ['pumpkin', 3], ['bean', 1], ['lavender', 4],
+        ['tomato', 2], ['radish', 1], ['tulip', 1], ['carrot', 2], ['daisy', 2], ['sunflower', 1],
+        ['berry', 2], ['pumpkin', 1], ['corn', 1], ['bean', 2], ['tomato', 1], ['lavender', 2]
+      ];
+      for (var i = 0; i < layout.length; i++) {
+        var col = i % 6, row = Math.floor(i / 6);
+        setPlot(col, row, layout[i][0], layout[i][1], 100, 100, false);
+      }
+      // a couple of aphids to show the pest mechanic
+      GardenGame.plotAt(game, 4, 1).pest = true;
+      GardenGame.plotAt(game, 1, 4).pest = true;
+      // basket + orders with progress
+      game.basket = { radish: 3, carrot: 2, tomato: 1 };
+      game.basketValue = 3 * 6 + 2 * 9 + 1 * 32;
+      game.orders[0] = { cropId: 'tomato', qty: 2, have: 1, pay: 48, filled: false };
+      game.orders[1] = { cropId: 'carrot', qty: 3, have: 3, pay: 45, filled: true };
+      game.orders[2] = { cropId: 'tulip', qty: 2, have: 0, pay: 27, filled: false };
+      GardenInput.setStatus('Day 6 — the garden is in full swing. Water the thirsty beds!');
+    } else if (shot === 'harvest') {
+      // Day ~12: many ready crops sparkling, basket full, fulfilled orders
+      game.day = 12;
+      game.coins = 264; game.earned = 264; game.beauty = 33;
+      game.weather = GardenGame.weatherFor(12);
+      game.tool = 'harvest';
+      game.gardener.col = 3; game.gardener.row = 2; game.gardener.watering = false;
+      var ready = ['tomato', 'corn', 'pumpkin', 'sunflower', 'berry', 'carrot', 'bean', 'tulip', 'radish', 'lavender', 'pepper', 'daisy'];
+      for (var r = 0; r < 6; r++) {
+        for (var c = 0; c < 6; c++) {
+          var crop = ready[(r * 6 + c) % ready.length];
+          var fullAge = getCrop(crop).days;
+          setPlot(c, r, crop, fullAge, 90, 85, false);
+        }
+      }
+      // a few still growing for contrast
+      setPlot(0, 5, 'pumpkin', 3, 70, 90);
+      setPlot(5, 0, 'corn', 2, 70, 90);
+      game.basket = { tomato: 4, corn: 3, pumpkin: 2, sunflower: 3, berry: 2 };
+      game.basketValue = 4 * 32 + 3 * 20 + 2 * 26 + 3 * 18 + 2 * 15;
+      game.orders[0] = { cropId: 'tomato', qty: 2, have: 2, pay: 48, filled: true };
+      game.orders[1] = { cropId: 'corn', qty: 3, have: 3, pay: 55, filled: true };
+      game.orders[2] = { cropId: 'pumpkin', qty: 2, have: 2, pay: 64, filled: true };
+      game.stats.harvested = 18; game.stats.ordersFilled = 3;
+      GardenInput.setStatus('Day 12 — so much is READY! Harvest, then sell the basket.');
+    } else if (shot === 'festival') {
+      // Day 14: festival banner, goal met, confetti
+      game.day = 14;
+      game.coins = 342; game.earned = 312; game.beauty = 42;
+      game.weather = GardenGame.weatherFor(14);
+      game.festivalWon = true;
+      game.tool = 'harvest';
+      game.gardener.col = 2; game.gardener.row = 3; game.gardener.watering = false;
+      var flowers = ['sunflower', 'tulip', 'daisy', 'lavender', 'berry', 'sunflower'];
+      for (var rr = 0; rr < 6; rr++) {
+        for (var cc = 0; cc < 6; cc++) {
+          var pick = (rr + cc) % 3 === 0 ? flowers[(rr * 6 + cc) % flowers.length] : ['tomato', 'corn', 'pumpkin', 'carrot'][ (rr * 6 + cc) % 4];
+          setPlot(cc, rr, pick, getCrop(pick).days, 100, 100, false);
+        }
+      }
+      game.basket = { sunflower: 4, tulip: 3, tomato: 2 };
+      game.basketValue = 4 * 18 + 3 * 11 + 2 * 32;
+      game.orders[0] = { cropId: 'sunflower', qty: 2, have: 2, pay: 58, filled: true };
+      game.orders[1] = { cropId: 'tomato', qty: 2, have: 2, pay: 48, filled: true };
+      game.orders[2] = { cropId: 'tulip', qty: 2, have: 2, pay: 34, filled: true };
+      GardenInput.setStatus('Day 14 — SUNRISE FESTIVAL! Goal met: 312 coins and 42 beauty!');
+    }
+    GardenUI.refresh();
+  }
 
-function stageCover() {
-  // Day 6, mid-season: all 30 beds planted at mixed stages, watering can in
-  // hand, gardener watering a bed with droplets, rain in the forecast.
-  state.day = 6;
-  state.weather = 'rain';
-  state.coins = 187;
-  state.earned = 187;
-  state.beauty = 24;
-  state.tool = 'can';
-  state.selectedSeed = 'tomato';
-  state.hover = 14;
-  state.compost = 6;
-  state.seeds = { radish: 3, daisy: 2, carrot: 4, moonbean: 3, tulip: 2, tomato: 2, starberry: 1, corn: 2, sunflower: 1, pumpkin: 1 };
-  state.basket = { radish: 3, carrot: 2, tomato: 1 };
-  state.orders = [
-    { cropId: 'tomato', qty: 2, reward: 48, filled: false },
-    { cropId: 'carrot', qty: 3, reward: 45, filled: true },
-    { cropId: 'tulip', qty: 2, reward: 27, filled: false },
-  ];
-  plantRow(state, 0, [
-    ['radish', 2, 95, 3, false], ['daisy', 2, 90, 3, false], ['carrot', 2, 85, 2, false],
-    ['moonbean', 3, 95, 3, false], ['tulip', 2, 80, 3, false], ['tomato', 3, 90, 3, false],
-  ]);
-  plantRow(state, 1, [
-    ['carrot', 1, 70, 3, false], ['radish', 0, 60, 3, false], ['starberry', 4, 95, 3, false],
-    ['corn', 3, 85, 2, false], ['sunflower', 2, 75, 3, false], ['pumpkin', 4, 90, 3, false],
-  ]);
-  plantRow(state, 2, [
-    ['tomato', 1, 65, 3, false], ['moonbean', 1, 70, 3, false], ['daisy', 1, 100, 3, false],
-    ['carrot', 3, 95, 3, false], ['radish', 2, 55, 2, true], ['tulip', 3, 90, 3, false],
-  ]);
-  plantRow(state, 3, [
-    ['sunflower', 4, 90, 3, false], ['corn', 2, 80, 3, false], ['starberry', 2, 85, 3, false],
-    ['pumpkin', 2, 75, 2, false], ['tomato', 4, 100, 3, false], ['moonbean', 2, 70, 3, false],
-  ]);
-  plantRow(state, 4, [
-    ['radish', 1, 60, 3, false], ['carrot', 0, 55, 3, false], ['daisy', 0, 65, 3, false],
-    ['tulip', 1, 70, 3, false], ['corn', 4, 90, 3, false], ['sunflower', 5, 95, 3, false],
-  ]);
-}
-
-function stagePlanting() {
-  // Day 1: trowel selected, seed pouch full, mostly fresh beds, a few sprouts.
-  state.tool = 'trowel';
-  state.selectedSeed = 'radish';
-  state.hover = 7;
-  state.seeds = { radish: 6, daisy: 4, carrot: 4, moonbean: 2, tulip: 3, tomato: 2, starberry: 1, corn: 2, sunflower: 2, pumpkin: 1 };
-  stagePlot(state, 0, 'radish', 0, 80, 3);
-  stagePlot(state, 1, 'daisy', 0, 80, 3);
-  stagePlot(state, 6, 'carrot', 0, 75, 3);
-  stagePlot(state, 7, 'radish', 0, 85, 3);
-}
-
-function stageHarvest() {
-  // Day 12: many ready crops sparkling, basket full, two orders fulfilled.
-  state.day = 12;
-  state.weather = 'sunny';
-  state.coins = 260;
-  state.earned = 260;
-  state.beauty = 38;
-  state.tool = 'hand';
-  state.selectedSeed = 'pumpkin';
-  state.hover = 16;
-  state.compost = 4;
-  state.seeds = { radish: 2, daisy: 1, carrot: 2, moonbean: 1, tulip: 1, tomato: 1, starberry: 0, corn: 1, sunflower: 1, pumpkin: 0 };
-  state.basket = { radish: 6, carrot: 5, tomato: 4, moonbean: 4, tulip: 3, starberry: 2, corn: 2 };
-  state.orders = [
-    { cropId: 'pumpkin', qty: 2, reward: 72, filled: true },
-    { cropId: 'tomato', qty: 3, reward: 72, filled: true },
-    { cropId: 'sunflower', qty: 2, reward: 36, filled: false },
-  ];
-  plantRow(state, 0, [
-    ['radish', 2, 70, 2, false], ['daisy', 2, 65, 2, false], ['carrot', 3, 80, 2, false],
-    ['moonbean', 3, 75, 3, false], ['tulip', 3, 70, 2, false], ['tomato', 4, 85, 2, false],
-  ]);
-  plantRow(state, 1, [
-    ['starberry', 4, 80, 3, false], ['corn', 5, 85, 2, false], ['sunflower', 5, 90, 3, false],
-    ['pumpkin', 6, 95, 3, false], ['radish', 1, 60, 3, false], ['carrot', 2, 65, 3, false],
-  ]);
-  plantRow(state, 2, [
-    ['tomato', 4, 90, 2, false], ['moonbean', 2, 60, 3, false], ['daisy', 1, 55, 3, false],
-    ['tulip', 2, 70, 3, false], ['corn', 3, 75, 3, false], ['pumpkin', 3, 70, 2, false],
-  ]);
-  plantRow(state, 3, [
-    ['carrot', 3, 80, 2, false], ['radish', 2, 70, 2, false], ['starberry', 3, 75, 3, false],
-    ['sunflower', 4, 85, 3, false], ['tomato', 2, 65, 3, false], ['moonbean', 3, 80, 2, false],
-  ]);
-  plantRow(state, 4, [
-    ['pumpkin', 5, 90, 3, false], ['corn', 4, 80, 2, false], ['tulip', 3, 75, 2, false],
-    ['daisy', 2, 65, 3, false], ['carrot', 1, 55, 3, false], ['radish', 0, 50, 3, false],
-  ]);
-}
-
-function stageFestival() {
-  // Day 14: goal met, festival banner up, confetti falling, garden in full bloom.
-  state.day = 14;
-  state.weather = 'sunny';
-  state.coins = 320;
-  state.earned = 320;
-  state.beauty = 45;
-  state.tool = 'hand';
-  state.selectedSeed = 'sunflower';
-  state.hover = 10;
-  state.compost = 7;
-  state.seeds = { radish: 2, daisy: 3, carrot: 2, moonbean: 2, tulip: 2, tomato: 1, starberry: 1, corn: 1, sunflower: 2, pumpkin: 1 };
-  state.basket = { sunflower: 4, tulip: 3, daisy: 5, tomato: 2, starberry: 2 };
-  state.orders = [
-    { cropId: 'sunflower', qty: 2, reward: 36, filled: true },
-    { cropId: 'tulip', qty: 3, reward: 40, filled: true },
-    { cropId: 'daisy', qty: 4, reward: 30, filled: true },
-  ];
-  plantRow(state, 0, [
-    ['sunflower', 5, 95, 3, false], ['tulip', 3, 90, 3, false], ['daisy', 2, 85, 3, false],
-    ['sunflower', 4, 90, 3, false], ['tulip', 2, 80, 3, false], ['daisy', 1, 75, 3, false],
-  ]);
-  plantRow(state, 1, [
-    ['tomato', 4, 90, 2, false], ['starberry', 4, 85, 3, false], ['sunflower', 5, 95, 3, false],
-    ['tulip', 3, 90, 3, false], ['daisy', 2, 80, 3, false], ['corn', 5, 85, 2, false],
-  ]);
-  plantRow(state, 2, [
-    ['pumpkin', 6, 95, 3, false], ['sunflower', 3, 85, 3, false], ['tomato', 3, 80, 3, false],
-    ['daisy', 2, 75, 3, false], ['tulip', 1, 70, 3, false], ['starberry', 2, 80, 3, false],
-  ]);
-  plantRow(state, 3, [
-    ['carrot', 3, 85, 2, false], ['radish', 2, 80, 2, false], ['moonbean', 3, 85, 3, false],
-    ['sunflower', 5, 95, 3, false], ['tulip', 3, 90, 3, false], ['daisy', 2, 80, 3, false],
-  ]);
-  plantRow(state, 4, [
-    ['sunflower', 4, 90, 3, false], ['pumpkin', 4, 85, 2, false], ['corn', 4, 80, 2, false],
-    ['tomato', 4, 90, 2, false], ['starberry', 3, 85, 3, false], ['daisy', 1, 75, 3, false],
-  ]);
-  checkFestival(state);
-  spawnConfetti(state, 140);
-  showFestival(state);
-}
-
-const shot = new URLSearchParams(window.location.search).get('shot');
-if (shot === 'cover') stageCover();
-else if (shot === 'planting') stagePlanting();
-else if (shot === 'harvest') stageHarvest();
-else if (shot === 'festival') stageFestival();
-refreshAll(state);
-if (shot) {
-  setStatus(
-    shot === 'cover' ? 'Day 6 — the garden is in full swing. Water the thirsty beds!'
-      : shot === 'planting' ? 'Day 1 — pick a seed and plant your first bed.'
-      : shot === 'harvest' ? 'Day 12 — so many ready crops! Harvest them, then sell.'
-      : 'Day 14 — the Emberbrook Festival is here!',
-  );
-}
-
-// Handy for Builder 2's smoke test and debugging.
-window.Emberbrook = { state, CROPS, SEASON_DAYS };
+  document.addEventListener('DOMContentLoaded', boot);
+})();

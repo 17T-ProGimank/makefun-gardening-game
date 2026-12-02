@@ -1,310 +1,252 @@
-// garden.js — the rules of Emberbrook Garden: planting, watering, harvesting,
-// pests, soil, orders, the day cycle and the festival goal. No drawing here.
+/* Sunrise Terraces — game state + rules.
+   6x6 = 36 plots on terraces. Moisture, soil quality, pests, orders,
+   coins, beauty, day/season/weather progression, festival goal. */
+(function (global) {
+  'use strict';
 
-import {
-  CROPS, CROP_BY_ID, FESTIVAL_COIN_GOAL, FESTIVAL_BEAUTY_GOAL,
-  PLOT_COUNT, SEASON_DAYS, growthStage, orderReward, pickOrderCrop,
-  weatherForDay,
-} from './crops.js';
+  var TOTAL_DAYS = 14;
+  var COIN_GOAL = 300;
+  var BEAUTY_GOAL = 40;
+  var COLS = 6, ROWS = 6;
 
-export const TOOLS = {
-  trowel: { name: 'Trowel', hint: 'Click an empty bed to plant the selected seed.' },
-  can: { name: 'Watering Can', hint: 'Click a bed to water it — watered crops grow overnight.' },
-  hand: { name: 'Harvest Hand', hint: 'Click a sparkling ready crop to harvest it.' },
-  compost: { name: 'Compost', hint: 'Click a pest to clear it, or any bed to restore its soil to 3 stars.' },
-};
+  // Fixed 14-day weather forecast (deterministic): rain waters every bed free.
+  var WEATHER = [
+    'sunny', 'sunny', 'rain', 'cloudy', 'sunny', 'rain',
+    'sunny', 'sunny', 'cloudy', 'rain', 'sunny', 'sunny',
+    'rain', 'sunny'
+  ];
+  var WEATHER_LABEL = { sunny: 'Sunny', rain: 'Rain', cloudy: 'Cloudy' };
+  var WEATHER_ICON = { sunny: '\u2600', rain: '\u2614', cloudy: '\u2601' };
 
-function emptyPlot() {
-  return { crop: null, age: 0, moisture: 25, soil: 3, pest: false };
-}
-
-export function createGame() {
-  const state = {
-    day: 1,
-    seasonDays: SEASON_DAYS,
-    coins: 40,
-    earned: 0,
-    beauty: 0,
-    seeds: {
-      radish: 4, daisy: 3, carrot: 3, moonbean: 0, tulip: 2,
-      tomato: 0, starberry: 0, corn: 0, sunflower: 0, pumpkin: 0,
-    },
-    basket: {},
-    plots: Array.from({ length: PLOT_COUNT }, emptyPlot),
-    orders: [makeOrder(1, 0), makeOrder(1, 1), makeOrder(1, 2)],
-    tool: 'trowel',
-    selectedSeed: 'radish',
-    hover: -1,
-    compost: 5,
-    weather: weatherForDay(1),
-    festivalMet: false,
-    seasonOver: false,
-    floats: [],
-    confetti: [],
-    log: [],
-    lastSummary: null,
-  };
-  return state;
-}
-
-export function makeOrder(day, slot) {
-  const crop = pickOrderCrop(day, slot);
-  const qty = 2 + ((day + slot) % 3); // 2–4 of one crop
-  return { cropId: crop.id, qty, reward: orderReward(crop, qty), filled: false };
-}
-
-export function cropOf(plot) {
-  return plot.crop ? CROP_BY_ID[plot.crop] : null;
-}
-
-export function isReady(plot) {
-  const crop = cropOf(plot);
-  return !!crop && plot.age >= crop.days && !plot.pest;
-}
-
-export function plotStage(plot) {
-  const crop = cropOf(plot);
-  return crop ? growthStage(crop, plot.age) : -1;
-}
-
-// ---- actions: each returns a short message for the status bar ----
-
-export function buySeed(state, cropId) {
-  const crop = CROP_BY_ID[cropId];
-  if (!crop) return 'No such seed.';
-  if (state.coins < crop.cost) return `Need ${crop.cost} coins for ${crop.name}.`;
-  state.coins -= crop.cost;
-  state.seeds[cropId] = (state.seeds[cropId] || 0) + 1;
-  return `Bought 1 ${crop.name} seed for ${crop.cost} coins.`;
-}
-
-export function selectSeed(state, cropId) {
-  if (!CROP_BY_ID[cropId]) return;
-  state.selectedSeed = cropId;
-  state.tool = 'trowel';
-}
-
-export function plantSeed(state, index) {
-  const plot = state.plots[index];
-  if (!plot) return 'No bed there.';
-  if (plot.crop) return 'That bed is already planted.';
-  const cropId = state.selectedSeed;
-  if ((state.seeds[cropId] || 0) <= 0) {
-    return `No ${CROP_BY_ID[cropId].name} seeds left — buy more in the Seed Pouch.`;
+  function emptyPlot() {
+    return { cropId: null, age: 0, moisture: 55, soil: 100, pest: false };
   }
-  state.seeds[cropId] -= 1;
-  plot.crop = cropId;
-  plot.age = 0;
-  plot.pest = false;
-  addFloat(state, index, `Planted ${CROP_BY_ID[cropId].name}`, '#2e7d32');
-  return `Planted ${CROP_BY_ID[cropId].name} — ready in ${CROP_BY_ID[cropId].days} days.`;
-}
 
-export function waterPlot(state, index) {
-  const plot = state.plots[index];
-  if (!plot) return 'No bed there.';
-  if (!plot.crop) return 'Nothing planted here to water.';
-  plot.moisture = 100;
-  addFloat(state, index, 'Watered!', '#1565c0');
-  return `${CROP_BY_ID[plot.crop].name} watered — it will grow tonight.`;
-}
-
-export function harvestPlot(state, index) {
-  const plot = state.plots[index];
-  if (!plot) return 'No bed there.';
-  if (!plot.crop) return 'Nothing to harvest here.';
-  if (plot.pest) return 'Aphids! Clear them with compost first.';
-  const crop = CROP_BY_ID[plot.crop];
-  if (plot.age < crop.days) {
-    return `${crop.name} is not ready yet — ${crop.days - plot.age} day(s) to go.`;
+  function newGame() {
+    var plots = [];
+    for (var i = 0; i < COLS * ROWS; i++) plots.push(emptyPlot());
+    var game = {
+      day: 1, totalDays: TOTAL_DAYS, coinGoal: COIN_GOAL, beautyGoal: BEAUTY_GOAL,
+      coins: 120, earned: 0, beauty: 0,
+      plots: plots,
+      seeds: {},
+      basket: {},           // cropId -> count
+      basketValue: 0,
+      orders: [],
+      compost: 4,
+      selectedSeed: 'radish',
+      tool: 'trowel',       // trowel | water | harvest | compost
+      weather: WEATHER[0],
+      festivalWon: false,
+      gameOver: false,
+      log: [],
+      stats: { planted: 0, watered: 0, harvested: 0, ordersFilled: 0, pestsShooed: 0 },
+      // animation hooks (filled by render/main)
+      floaters: [],         // {x,y,text,color,life}
+      sparkles: [],
+      droplets: [],
+      confetti: [],
+      gardener: { col: 2, row: 3, watering: true },
+      rainDrops: []
+    };
+    for (var j = 0; j < CROPS.length; j++) game.seeds[CROPS[j].id] = 0;
+    game.seeds.radish = 3; game.seeds.daisy = 2; game.seeds.carrot = 2;
+    game.seeds.bean = 1; game.seeds.tulip = 1;
+    game.orders = [makeOrder(1), makeOrder(2), makeOrder(3)];
+    game.weather = WEATHER[game.day - 1];
+    return game;
   }
-  let count = crop.yield;
-  if (plot.soil >= 3) count += 1; // rich soil gives a bonus crop
-  state.basket[crop.id] = (state.basket[crop.id] || 0) + count;
-  if (crop.beauty > 0) state.beauty += crop.beauty * count;
-  plot.soil = Math.max(0, plot.soil - 1); // harvest wears the soil down
-  plot.crop = null;
-  plot.age = 0;
-  plot.moisture = 25;
-  addFloat(state, index, `+${count} ${crop.name}`, '#e65100');
-  checkFestival(state);
-  return `Harvested ${count} ${crop.name}${crop.beauty ? ` (+${crop.beauty * count} beauty)` : ''}!`;
-}
 
-export function compostPlot(state, index) {
-  const plot = state.plots[index];
-  if (!plot) return 'No bed there.';
-  if (state.compost <= 0) return 'Out of compost — you get +2 every morning.';
-  if (plot.pest) {
+  function makeOrder(slot) {
+    var pool = ['tomato', 'carrot', 'tulip', 'corn', 'berry', 'pumpkin', 'sunflower', 'bean'];
+    var seed = global.__orderSeed || 0;
+    var id = pool[(slot - 1 + seed) % pool.length];
+    var crop = getCrop(id);
+    var qty = 2 + (slot % 2);
+    return { cropId: id, qty: qty, have: 0, pay: crop.sellPrice * qty + 12 + slot * 5, filled: false };
+  }
+
+  function weatherFor(day) { return WEATHER[(day - 1) % WEATHER.length]; }
+
+  function plotAt(game, col, row) { return game.plots[row * COLS + col]; }
+
+  function isReady(game, plot) {
+    if (!plot.cropId) return false;
+    return plot.age >= getCrop(plot.cropId).days;
+  }
+
+  function buySeed(game, cropId) {
+    var crop = getCrop(cropId);
+    if (!crop || game.coins < crop.seedPrice) return false;
+    game.coins -= crop.seedPrice;
+    game.seeds[cropId]++;
+    game.selectedSeed = cropId;
+    return true;
+  }
+
+  function plant(game, col, row) {
+    var plot = plotAt(game, col, row);
+    if (plot.cropId) return 'occupied';
+    var id = game.selectedSeed;
+    if (!id || game.seeds[id] <= 0) return 'noseed';
+    game.seeds[id]--;
+    plot.cropId = id; plot.age = 0;
+    plot.moisture = Math.max(plot.moisture, 40);
+    plot.soil = Math.max(plot.soil, 20);
+    game.stats.planted++;
+    addFloater(game, col, row, 'Planted!', '#2e7d32');
+    return 'ok';
+  }
+
+  function water(game, col, row) {
+    var plot = plotAt(game, col, row);
+    if (!plot.cropId) return 'empty';
+    plot.moisture = 100;
+    game.stats.watered++;
+    spawnDroplets(game, col, row);
+    return 'ok';
+  }
+
+  function harvest(game, col, row) {
+    var plot = plotAt(game, col, row);
+    if (!plot.cropId) return 'empty';
+    if (!isReady(game, plot)) return 'notready';
+    var crop = getCrop(plot.cropId);
+    var value = crop.sellPrice;
+    if (crop.id === 'tomato') value *= 2; // season bounty
+    game.basket[crop.id] = (game.basket[crop.id] || 0) + 1;
+    game.basketValue += value;
+    if (crop.flower) game.beauty += crop.beauty;
+    game.stats.harvested++;
+    plot.soil = Math.max(10, plot.soil - 25); // soil wears down on harvest
+    plot.moisture = Math.max(15, plot.moisture - 20);
+    addFloater(game, col, row, '+' + value + ' in basket', '#e65100');
+    spawnSparkle(game, col, row, 8);
+    plot.cropId = null; plot.age = 0; plot.pest = false;
+    return 'ok';
+  }
+
+  function compost(game, col, row) {
+    var plot = plotAt(game, col, row);
+    if (game.compost <= 0) return 'nocompost';
+    if (plot.soil >= 100 && !plot.pest) return 'fine';
+    game.compost--;
+    plot.soil = 100;
+    if (plot.pest) { plot.pest = false; game.stats.pestsShooed++; }
+    addFloater(game, col, row, 'Soil restored', '#6d4c41');
+    return 'ok';
+  }
+
+  function shooPest(game, col, row) {
+    var plot = plotAt(game, col, row);
+    if (!plot.pest) return false;
     plot.pest = false;
-    state.compost -= 1;
-    addFloat(state, index, 'Pests cleared!', '#6a1b9a');
-    return 'Aphids cleared — the crop can grow again.';
+    game.stats.pestsShooed++;
+    addFloater(game, col, row, 'Pests shooed!', '#33691e');
+    return true;
   }
-  if (plot.soil >= 3) return 'This soil is already at 3 stars.';
-  plot.soil = 3;
-  state.compost -= 1;
-  addFloat(state, index, 'Soil restored!', '#6a1b9a');
-  return 'Soil restored to 3 stars — richer harvests here.';
-}
 
-export function applyTool(state, index) {
-  if (index < 0 || index >= state.plots.length) return 'Click a garden bed.';
-  switch (state.tool) {
-    case 'trowel': return plantSeed(state, index);
-    case 'can': return waterPlot(state, index);
-    case 'hand': return harvestPlot(state, index);
-    case 'compost': return compostPlot(state, index);
-    default: return '';
-  }
-}
-
-// ---- selling & orders ----
-
-export function basketValue(state) {
-  let total = 0;
-  for (const [id, count] of Object.entries(state.basket)) {
-    const crop = CROP_BY_ID[id];
-    total += crop.sell * count * (crop.bounty ? 2 : 1);
-  }
-  return total;
-}
-
-export function sellBasket(state) {
-  const total = basketValue(state);
-  if (total <= 0) return 'Your basket is empty — harvest something first.';
-  const kinds = Object.keys(state.basket).length;
-  state.coins += total;
-  state.earned += total;
-  state.basket = {};
-  checkFestival(state);
-  return `Sold ${kinds} kind(s) of produce for ${total} coins!`;
-}
-
-export function fillOrder(state, slot) {
-  const order = state.orders[slot];
-  if (!order || order.filled) return 'That order is already filled.';
-  const have = state.basket[order.cropId] || 0;
-  if (have < order.qty) {
-    return `Need ${order.qty - have} more ${CROP_BY_ID[order.cropId].name} in your basket.`;
-  }
-  state.basket[order.cropId] -= order.qty;
-  if (state.basket[order.cropId] <= 0) delete state.basket[order.cropId];
-  order.filled = true;
-  state.coins += order.reward;
-  state.earned += order.reward;
-  state.beauty += 2; // the market loves a full order
-  checkFestival(state);
-  return `Order filled! +${order.reward} coins, +2 beauty.`;
-}
-
-// ---- the day cycle ----
-
-export function endDay(state) {
-  const lines = [];
-  const rainy = state.weather === 'rain';
-  let grew = 0;
-  let ready = 0;
-  let newPests = 0;
-
-  for (const plot of state.plots) {
-    if (!plot.crop) continue;
-    if (plot.pest) continue; // aphids stop growth
-    if (rainy) plot.moisture = 100;
-    if (plot.moisture > 0) {
-      plot.age += 1;
-      grew += 1;
+  function sellBasket(game) {
+    if (game.basketValue <= 0) return 0;
+    var total = game.basketValue;
+    game.coins += total;
+    game.earned += total;
+    // orders progress from what was sold
+    for (var i = 0; i < game.orders.length; i++) {
+      var o = game.orders[i];
+      if (!o.filled) o.have = Math.min(o.qty, (game.basket[o.cropId] || 0) + o.have);
     }
-    plot.moisture = Math.max(0, plot.moisture - 40);
-    const crop = CROP_BY_ID[plot.crop];
-    if (plot.age >= crop.days) ready += 1;
+    game.basket = {};
+    game.basketValue = 0;
+    return total;
   }
 
-  // Aphids appear on a random planted bed on about a third of nights.
-  const planted = state.plots
-    .map((p, i) => ({ p, i }))
-    .filter(({ p }) => p.crop && !p.pest);
-  const activePests = state.plots.filter((p) => p.pest).length;
-  if (planted.length > 0 && activePests < 3 && Math.random() < 0.35) {
-    const pick = planted[Math.floor(Math.random() * planted.length)];
-    pick.p.pest = true;
-    newPests = 1;
-    lines.push(`Aphids appeared on a ${CROP_BY_ID[pick.p.crop].name} bed — clear them with compost!`);
+  function fillOrder(game, idx) {
+    var o = game.orders[idx];
+    if (!o || o.filled) return false;
+    if ((game.basket[o.cropId] || 0) < o.qty) return false;
+    game.basket[o.cropId] -= o.qty;
+    game.basketValue -= getCrop(o.cropId).sellPrice * o.qty;
+    if (game.basketValue < 0) game.basketValue = 0;
+    o.filled = true;
+    o.have = o.qty;
+    game.coins += o.pay;
+    game.earned += o.pay;
+    game.stats.ordersFilled++;
+    return true;
   }
 
-  state.compost = Math.min(9, state.compost + 2);
-  state.day += 1;
-  state.weather = weatherForDay(state.day);
-
-  // A fresh order replaces each filled one every morning.
-  state.orders = state.orders.map((o, slot) =>
-    (o.filled ? makeOrder(state.day, slot) : o));
-
-  if (rainy) lines.push('Rain watered every bed for free.');
-  lines.push(`${grew} crop(s) grew overnight.`);
-  if (ready > 0) lines.push(`${ready} crop(s) are ready to harvest — look for the sparkles!`);
-  lines.push('+2 compost delivered.');
-  if (state.day > state.seasonDays) {
-    state.seasonOver = true;
-    lines.push('The season is over — the festival judges your garden!');
+  function endDay(game) {
+    var summary = { grown: 0, withered: 0, pests: 0, rained: false, harvested: game.stats.harvested };
+    var weather = weatherFor(game.day);
+    if (weather === 'rain') {
+      summary.rained = true;
+      for (var i = 0; i < game.plots.length; i++) game.plots[i].moisture = 100;
+    }
+    for (var p = 0; p < game.plots.length; p++) {
+      var plot = game.plots[p];
+      if (!plot.cropId) continue;
+      var crop = getCrop(plot.cropId);
+      var thirsty = plot.moisture < 30;
+      var poorSoil = plot.soil < 30;
+      var pestHit = plot.pest;
+      // watered / moist beds grow; thirsty or pest-ridden beds stall
+      if (!thirsty && !pestHit) { plot.age += 1; summary.grown++; }
+      // moisture carries between days but dries out
+      plot.moisture = Math.max(0, plot.moisture - (weather === 'sunny' ? 35 : 20));
+      if (plot.soil < 100) plot.soil = Math.min(100, plot.soil + 5); // slow natural recovery
+      if (pestHit) { plot.age = Math.max(0, plot.age - 1); summary.withered++; }
+      if (poorSoil && plot.age > 0) plot.age = Math.max(0, plot.age - 0); // poor soil only slows, never kills
+    }
+    // aphids appear on random planted beds (deterministic-ish by day)
+    var plantedIdx = [];
+    for (var q = 0; q < game.plots.length; q++) if (game.plots[q].cropId) plantedIdx.push(q);
+    if (plantedIdx.length > 0) {
+      var n = 1 + (game.day % 2);
+      for (var k = 0; k < n; k++) {
+        var idx = plantedIdx[(game.day * 7 + k * 11) % plantedIdx.length];
+        if (!game.plots[idx].pest) { game.plots[idx].pest = true; summary.pests++; }
+      }
+    }
+    // a fresh order arrives each morning
+    var open = game.orders.filter(function (o) { return !o.filled; });
+    if (open.length < 3) {
+      global.__orderSeed = (global.__orderSeed || 0) + 1;
+      game.orders.push(makeOrder(game.day + 3));
+      if (game.orders.length > 3) game.orders = game.orders.slice(-3);
+    }
+    game.day++;
+    if (game.day > TOTAL_DAYS) {
+      game.day = TOTAL_DAYS;
+      game.gameOver = true;
+    }
+    game.weather = weatherFor(game.day);
+    game.gardener.watering = true;
+    // festival judgement
+    if (game.day === TOTAL_DAYS) {
+      game.festivalWon = (game.earned >= COIN_GOAL && game.beauty >= BEAUTY_GOAL);
+    }
+    return summary;
   }
-  checkFestival(state);
 
-  const summary = { day: state.day - 1, lines, rainy, grew, ready, newPests };
-  state.lastSummary = summary;
-  state.log.push(summary);
-  return summary;
-}
-
-export function checkFestival(state) {
-  if (state.earned >= FESTIVAL_COIN_GOAL && state.beauty >= FESTIVAL_BEAUTY_GOAL) {
-    state.festivalMet = true;
+  /* ---- animation helpers (positions in plot coords) ---- */
+  function addFloater(game, col, row, text, color) {
+    game.floaters.push({ col: col, row: row, text: text, color: color, life: 1 });
   }
-  return state.festivalMet;
-}
-
-export function festivalProgress(state) {
-  const coinPart = Math.min(1, state.earned / FESTIVAL_COIN_GOAL);
-  const beautyPart = Math.min(1, state.beauty / FESTIVAL_BEAUTY_GOAL);
-  return (coinPart + beautyPart) / 2;
-}
-
-// ---- staging helpers: used by main.js ?shot= states ----
-
-export function stagePlot(state, index, cropId, age, moisture = 90, soil = 3, pest = false) {
-  const plot = state.plots[index];
-  plot.crop = cropId;
-  plot.age = age;
-  plot.moisture = moisture;
-  plot.soil = soil;
-  plot.pest = pest;
-}
-
-export function addFloat(state, index, text, color) {
-  const col = index % 6;
-  const row = Math.floor(index / 6);
-  state.floats.push({
-    x: 21 + col * 114 + 54,
-    y: 18 + row * 114 + 30,
-    text, color, life: 1,
-  });
-  if (state.floats.length > 24) state.floats.shift();
-}
-
-export function spawnConfetti(state, count = 120) {
-  const colors = ['#ff7043', '#ffd54f', '#66bb6a', '#42a5f5', '#ab47bc', '#ec407a'];
-  for (let i = 0; i < count; i += 1) {
-    state.confetti.push({
-      x: Math.random() * 720,
-      y: -20 - Math.random() * 200,
-      vy: 1 + Math.random() * 2.2,
-      vx: (Math.random() - 0.5) * 1.2,
-      size: 5 + Math.random() * 6,
-      color: colors[i % colors.length],
-      rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.1,
-    });
+  function spawnSparkle(game, col, row, n) {
+    for (var i = 0; i < n; i++) game.sparkles.push({ col: col, row: row, dx: (Math.random() - 0.5) * 70, dy: (Math.random() - 0.5) * 50, life: 1 });
   }
-}
+  function spawnDroplets(game, col, row) {
+    for (var i = 0; i < 10; i++) game.droplets.push({ col: col, row: row, dx: (Math.random() - 0.5) * 60, y: -10 - Math.random() * 30, life: 1 });
+  }
 
-export { CROPS };
+  global.GardenGame = {
+    newGame: newGame, weatherFor: weatherFor, WEATHER_LABEL: WEATHER_LABEL,
+    WEATHER_ICON: WEATHER_ICON, plotAt: plotAt, isReady: isReady,
+    buySeed: buySeed, plant: plant, water: water, harvest: harvest,
+    compost: compost, shooPest: shooPest, sellBasket: sellBasket,
+    fillOrder: fillOrder, endDay: endDay,
+    addFloater: addFloater, spawnSparkle: spawnSparkle, spawnDroplets: spawnDroplets,
+    COLS: COLS, ROWS: ROWS, TOTAL_DAYS: TOTAL_DAYS
+  };
+})(window);

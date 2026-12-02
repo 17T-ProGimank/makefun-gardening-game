@@ -1,562 +1,498 @@
-// render.js — draws the whole garden on the canvas: soil beds, plants at every
-// growth stage, the gardener with the watering can, droplets, sparkles, floating
-// coin text and festival confetti. Everything is drawn in code; no images.
+/* Sunrise Terraces — all canvas drawing.
+   Sunrise sky, 3 stone terraces with terracotta walls, 6x6 plots,
+   plants at 4 stages (distinct silhouette + colour per crop AND stage),
+   gardener with watering can + droplets, sparkles, floaters, weather. */
+(function (global) {
+  'use strict';
 
-import { CROPS, CROP_BY_ID, GRID_COLS, GRID_ROWS } from './crops.js';
-import { cropOf, isReady, plotStage } from './garden.js';
+  var COLS = 6, ROWS = 6, TERRACES = 3;
+  var SKY_H = 64;
 
-export const TILE = 108;
-export const PITCH = 114;
-export const ORIGIN_X = 21;
-export const ORIGIN_Y = 18;
+  var geom = { plots: [], terraceY: [], W: 0, H: 0 };
 
-export function plotCenter(index) {
-  const col = index % GRID_COLS;
-  const row = Math.floor(index / GRID_COLS);
-  return { x: ORIGIN_X + col * PITCH + TILE / 2, y: ORIGIN_Y + row * PITCH + TILE / 2 };
-}
-
-export function plotAtPoint(px, py) {
-  const col = Math.floor((px - ORIGIN_X) / PITCH);
-  const row = Math.floor((py - ORIGIN_Y) / PITCH);
-  if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return -1;
-  const lx = px - (ORIGIN_X + col * PITCH);
-  const ly = py - (ORIGIN_Y + row * PITCH);
-  if (lx < 0 || lx > TILE || ly < 0 || ly > TILE) return -1;
-  return row * GRID_COLS + col;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function ellipse(ctx, x, y, rx, ry) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function leaf(ctx, x, y, len, angle, color) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(0, -len / 2, len * 0.28, len / 2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-// ---- one plot of soil ----
-
-function drawPlot(ctx, state, index, t) {
-  const col = index % GRID_COLS;
-  const row = Math.floor(index / GRID_COLS);
-  const x = ORIGIN_X + col * PITCH;
-  const y = ORIGIN_Y + row * PITCH;
-  const plot = state.plots[index];
-
-  // warm light soil bed
-  ctx.fillStyle = '#d9a05b';
-  roundRect(ctx, x, y, TILE, TILE, 12);
-  ctx.fill();
-  ctx.fillStyle = '#c98f4e';
-  roundRect(ctx, x + 5, y + 5, TILE - 10, TILE - 10, 9);
-  ctx.fill();
-  // soil speckles
-  ctx.fillStyle = 'rgba(120, 72, 20, 0.25)';
-  for (let s = 0; s < 6; s += 1) {
-    const sx = x + 14 + ((index * 37 + s * 53) % 80);
-    const sy = y + 12 + ((index * 29 + s * 41) % 78);
-    ctx.beginPath();
-    ctx.arc(sx, sy, 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // hovered bed glows
-  if (state.hover === index) {
-    ctx.strokeStyle = '#ff7043';
-    ctx.lineWidth = 4;
-    roundRect(ctx, x - 2, y - 2, TILE + 4, TILE + 4, 14);
-    ctx.stroke();
-  }
-
-  // soil stars, top-left
-  for (let s = 0; s < 3; s += 1) {
-    drawStar(ctx, x + 14 + s * 15, y + 13, 5.5, s < plot.soil ? '#ffd54f' : 'rgba(255,255,255,0.45)');
-  }
-
-  // moisture bar, bottom of the bed
-  const barW = TILE - 16;
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  roundRect(ctx, x + 8, y + TILE - 13, barW, 7, 3.5);
-  ctx.fill();
-  ctx.fillStyle = plot.moisture > 60 ? '#42a5f5' : plot.moisture > 25 ? '#64b5f6' : '#b0bec5';
-  roundRect(ctx, x + 8, y + TILE - 13, Math.max(4, (barW * plot.moisture) / 100), 7, 3.5);
-  ctx.fill();
-
-  // aphids: dark dots + a warning bubble
-  if (plot.pest) {
-    ctx.fillStyle = '#4e342e';
-    for (let a = 0; a < 5; a += 1) {
-      const ax = x + 24 + ((a * 17 + index * 7) % 60);
-      const ay = y + 26 + ((a * 23 + index * 5) % 52);
-      ctx.beginPath();
-      ctx.arc(ax, ay, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+  function computeGeometry(W, H) {
+    geom.W = W; geom.H = H;
+    geom.plots = [];
+    var plotW = 125, plotH = 70, gapX = 7, gapY = 8;
+    var totalW = COLS * plotW + (COLS - 1) * gapX;
+    var x0 = (W - totalW) / 2;
+    var terraceH = (H - SKY_H) / TERRACES;
+    geom.terraceY = [];
+    for (var t = 0; t < TERRACES; t++) geom.terraceY.push(SKY_H + t * terraceH);
+    for (var row = 0; row < ROWS; row++) {
+      var tIdx = Math.floor(row / 2);
+      var ty = geom.terraceY[tIdx];
+      var y = ty + 8 + (row % 2) * (plotH + gapY);
+      for (var col = 0; col < COLS; col++) {
+        geom.plots.push({ x: x0 + col * (plotW + gapX), y: y, w: plotW, h: plotH, col: col, row: row });
+      }
     }
-    ctx.fillStyle = '#fff176';
-    ctx.beginPath();
-    ctx.arc(x + TILE - 16, y + 16, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#c62828';
-    ctx.font = 'bold 15px Trebuchet MS, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('!', x + TILE - 16, y + 17);
   }
 
-  // the plant itself
-  const crop = cropOf(plot);
-  if (crop) {
-    drawPlant(ctx, crop, plotStage(plot), x + TILE / 2, y + TILE - 14, t, index);
+  function plotRect(col, row) { return geom.plots[row * COLS + col]; }
+
+  function pickPlotAt(x, y) {
+    for (var i = 0; i < geom.plots.length; i++) {
+      var p = geom.plots[i];
+      if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return { col: p.col, row: p.row };
+    }
+    return null;
   }
 
-  // sparkles on ready crops
-  if (isReady(plot)) {
-    const tw = 0.55 + 0.45 * Math.sin(t / 280 + index * 1.7);
+  /* ---------------- plant drawing ---------------- */
+  function drawPlant(ctx, crop, stage, cx, baseY, w, h, time) {
+    var c = crop.stages;
+    var sway = Math.sin(time / 700 + cx * 0.05) * 2;
     ctx.save();
-    ctx.globalAlpha = tw;
-    drawStar(ctx, x + 16, y + 26, 7, '#fff176');
-    drawStar(ctx, x + TILE - 18, y + 40, 6, '#ffffff');
-    drawStar(ctx, x + TILE / 2 + 22, y + 18, 5, '#ffee58');
-    ctx.restore();
-    ctx.fillStyle = '#ffd54f';
-    roundRect(ctx, x + TILE - 56, y + 4, 52, 16, 8);
-    ctx.fill();
-    ctx.fillStyle = '#33691e';
-    ctx.font = 'bold 10px Trebuchet MS, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('READY!', x + TILE - 30, y + 13);
-  }
-}
-
-function drawStar(ctx, x, y, r, color) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const ang = (i * Math.PI) / 4;
-    const rad = i % 2 === 0 ? r : r * 0.45;
-    const px = x + Math.cos(ang) * rad;
-    const py = y + Math.sin(ang) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-// ---- plants: one distinct silhouette + colour per crop and stage ----
-
-export function drawPlant(ctx, crop, stage, cx, baseY, t, seed) {
-  const sway = Math.sin(t / 700 + seed) * 2;
-  const s = [0.4, 0.62, 0.85, 1.0][stage]; // growth scale
-  ctx.save();
-  ctx.translate(cx + sway, baseY);
-  ctx.scale(s, s);
-
-  if (stage === 0) {
-    // sprout: two tiny leaves poking out of the soil
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -12);
-    ctx.stroke();
-    leaf(ctx, 0, -12, 14, -0.7, crop.leaf);
-    leaf(ctx, 0, -12, 14, 0.7, crop.leaf);
-    ctx.restore();
-    return;
-  }
-
-  if (crop.shape === 'root') {
-    // leafy top above ground, fat root shouldering out of the soil
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -26);
-    ctx.stroke();
-    leaf(ctx, 0, -24, 26, -0.9, crop.leaf);
-    leaf(ctx, 0, -24, 26, 0.9, crop.leaf);
-    leaf(ctx, 0, -18, 22, -0.3, crop.leaf);
-    leaf(ctx, 0, -18, 22, 0.3, crop.leaf);
-    if (stage >= 2) {
-      ctx.fillStyle = crop.fruit;
-      ellipse(ctx, 0, -4, 15, 12);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ellipse(ctx, -5, -8, 5, 3.5);
-    }
-    if (stage === 3) {
-      ctx.fillStyle = crop.fruit;
-      ellipse(ctx, 0, -2, 19, 15);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ellipse(ctx, -6, -7, 6, 4);
-    }
-  } else if (crop.shape === 'flower') {
-    const tall = crop.id === 'sunflower';
-    const stemH = stage === 3 ? (tall ? -58 : -40) : stage === 2 ? -34 : -24;
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = tall ? 6 : 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, stemH);
-    ctx.stroke();
-    leaf(ctx, 0, -12, 22, -0.8, crop.leaf);
-    leaf(ctx, 0, -18, 20, 0.8, crop.leaf);
-    if (stage === 1) {
-      // a closed bud
-      ctx.fillStyle = crop.flower;
-      ellipse(ctx, 0, stemH - 4, 7, 10);
+    ctx.translate(cx + sway, baseY);
+    var s = Math.min(w, h) / 100; // scale
+    ctx.scale(s, s);
+    if (stage === 0) {
+      // sprout: two small leaves
+      ctx.fillStyle = c.sprout;
+      ctx.beginPath(); ctx.ellipse(-8, -8, 10, 5, -0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(8, -8, 10, 5, 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#558b2f'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -6); ctx.stroke();
+    } else if (stage === 1) {
+      // leafy: bushy leaves, no fruit yet
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(-14, -10, 16, 9, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(14, -10, 16, 9, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -18, 17, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#33691e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -12); ctx.stroke();
+    } else if (stage === 2) {
+      // flowering
+      drawStemLeaves(ctx, c);
+      drawBloom(ctx, crop, 0, -34, 13, c.flower);
     } else {
-      // open bloom: petals around a bright centre
-      const headR = crop.id === 'sunflower' ? 20 : crop.id === 'tulip' ? 13 : 11;
-      const petals = crop.id === 'daisy' ? 8 : crop.id === 'sunflower' ? 12 : 6;
-      ctx.fillStyle = crop.flower;
-      for (let i = 0; i < petals; i += 1) {
-        const a = (i / petals) * Math.PI * 2;
+      // fruiting / ready
+      drawFruiting(ctx, crop, c);
+    }
+    ctx.restore();
+  }
+
+  function drawStemLeaves(ctx, c) {
+    ctx.strokeStyle = '#388e3c'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(4, -20, 0, -32); ctx.stroke();
+    ctx.fillStyle = c.leafy;
+    ctx.beginPath(); ctx.ellipse(-12, -16, 13, 7, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(12, -14, 13, 7, 0.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawBloom(ctx, crop, x, y, r, color) {
+    ctx.save(); ctx.translate(x, y);
+    if (crop.shape === 'tallbloom') {
+      // big sunflower face
+      ctx.fillStyle = '#ff8f00';
+      for (var i = 0; i < 12; i++) {
+        var a = i * Math.PI / 6;
+        ctx.beginPath(); ctx.ellipse(Math.cos(a) * r, Math.sin(a) * r, r * 0.55, r * 0.28, a, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#6d4c41';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3e2723';
+      ctx.beginPath(); ctx.arc(-3, -2, 2, 0, Math.PI * 2); ctx.arc(4, 3, 2, 0, Math.PI * 2); ctx.arc(2, -4, 1.5, 0, Math.PI * 2); ctx.fill();
+    } else if (crop.shape === 'spike') {
+      // lavender spike: column of purple dots
+      ctx.fillStyle = color;
+      for (var k = 0; k < 5; k++) {
+        ctx.beginPath(); ctx.arc(0, -k * 7, 6 - k * 0.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // 5-petal flower
+      ctx.fillStyle = color;
+      for (var p = 0; p < 5; p++) {
+        var ang = p * Math.PI * 2 / 5 - Math.PI / 2;
+        ctx.beginPath(); ctx.ellipse(Math.cos(ang) * r * 0.7, Math.sin(ang) * r * 0.7, r * 0.55, r * 0.38, ang, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#ffeb3b';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawFruiting(ctx, crop, c) {
+    var shape = crop.shape;
+    if (shape === 'root') {
+      // leaves + round root poking out of the soil
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(-10, -14, 13, 6, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(10, -14, 13, 6, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -18, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.fruit;
+      ctx.beginPath(); ctx.arc(0, -2, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.beginPath(); ctx.arc(-5, -7, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'tall' || shape === 'tallbloom') {
+      // tall stalk + ears / bloom
+      ctx.strokeStyle = '#558b2f'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -52); ctx.stroke();
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(-13, -22, 15, 6, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(13, -30, 15, 6, 0.5, 0, Math.PI * 2); ctx.fill();
+      if (shape === 'tall') {
+        ctx.fillStyle = c.fruit;
+        ctx.beginPath(); ctx.ellipse(-9, -38, 8, 13, -0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(10, -44, 8, 13, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff176';
+        ctx.beginPath(); ctx.arc(-9, -46, 2, 0, Math.PI * 2); ctx.arc(10, -52, 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        drawBloom(ctx, crop, 0, -52, 16, c.flower);
+      }
+    } else if (shape === 'biground') {
+      // giant pumpkin on the ground
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(-16, -8, 16, 7, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(16, -8, 16, 7, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.fruit;
+      ctx.beginPath(); ctx.ellipse(0, -4, 26, 18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#bf360c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-10, -20); ctx.quadraticCurveTo(-8, -4, -10, 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10, -20); ctx.quadraticCurveTo(8, -4, 10, 10); ctx.stroke();
+      ctx.fillStyle = '#6d4c41';
+      ctx.fillRect(-2, -24, 5, 8);
+    } else if (shape === 'vine') {
+      // curling vine + purple pods
+      ctx.strokeStyle = '#33691e'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-14, -22, 2, -46); ctx.stroke();
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(-12, -14, 12, 7, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(10, -26, 12, 7, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.fruit;
+      ctx.beginPath(); ctx.ellipse(-4, -30, 5, 11, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(10, -40, 5, 11, -0.3, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'bush') {
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(0, -14, 24, 15, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-16, -8, 13, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(16, -8, 13, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.fruit;
+      ctx.beginPath(); ctx.arc(-12, -12, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(6, -20, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(14, -8, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-2, -6, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.4)';
+      ctx.beginPath(); ctx.arc(-14, -14, 2, 0, Math.PI * 2); ctx.arc(4, -22, 2, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'spike') {
+      drawStemLeaves(ctx, c);
+      drawBloom(ctx, crop, 0, -30, 10, c.flower);
+      drawBloom(ctx, crop, -12, -22, 8, c.flower);
+      drawBloom(ctx, crop, 12, -22, 8, c.flower);
+    } else {
+      // round (tomato) / bloom: bush + fruits or blooms
+      ctx.fillStyle = c.leafy;
+      ctx.beginPath(); ctx.ellipse(0, -14, 22, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-15, -8, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(15, -8, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+      if (crop.flower) {
+        drawBloom(ctx, crop, -10, -22, 9, c.flower);
+        drawBloom(ctx, crop, 10, -24, 9, c.flower);
+        drawBloom(ctx, crop, 0, -30, 9, c.flower);
+      } else {
+        ctx.fillStyle = c.fruit;
+        ctx.beginPath(); ctx.arc(-11, -12, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(8, -20, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(13, -6, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-2, -24, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        ctx.beginPath(); ctx.arc(-13, -14, 2.5, 0, Math.PI * 2); ctx.arc(6, -22, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  /* ---------------- gardener with watering can ---------------- */
+  function drawGardener(ctx, game, time) {
+    var g = game.gardener;
+    var rect = plotRect(g.col, g.row);
+    var x = rect.x + 26;
+    var feetY = rect.y + rect.h - 4;
+    ctx.save();
+    ctx.translate(x, feetY);
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.ellipse(14, 2, 34, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // legs
+    ctx.fillStyle = '#5d4037';
+    ctx.fillRect(-4, -26, 9, 26);
+    ctx.fillRect(8, -26, 9, 26);
+    // boots
+    ctx.fillStyle = '#4e342e';
+    ctx.fillRect(-6, -5, 12, 6);
+    ctx.fillRect(6, -5, 12, 6);
+    // body: green apron over shirt
+    ctx.fillStyle = '#43a047';
+    ctx.beginPath(); ctx.roundRect(-12, -58, 36, 34, 8); ctx.fill();
+    ctx.fillStyle = '#fdd835';
+    ctx.fillRect(-12, -58, 36, 6);
+    // arms reaching right, holding the can
+    ctx.strokeStyle = '#ffcc80'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(16, -50); ctx.lineTo(38, -40); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(14, -44); ctx.lineTo(34, -32); ctx.stroke();
+    // head + straw hat
+    ctx.fillStyle = '#ffcc9e';
+    ctx.beginPath(); ctx.arc(6, -68, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffb300';
+    ctx.beginPath(); ctx.ellipse(6, -76, 20, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8f00';
+    ctx.beginPath(); ctx.ellipse(6, -79, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // smile + eye
+    ctx.fillStyle = '#3e2723';
+    ctx.beginPath(); ctx.arc(11, -70, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(9, -64, 4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    // WATERING CAN — big, tilted, unmistakable
+    ctx.save();
+    ctx.translate(46, -38);
+    ctx.rotate(0.5); // tilted spout-down
+    ctx.fillStyle = '#42a5f5';
+    ctx.beginPath(); ctx.roundRect(-14, -12, 30, 24, 6); ctx.fill();
+    ctx.fillStyle = '#1e88e5';
+    ctx.fillRect(-14, -12, 30, 6);
+    // spout
+    ctx.strokeStyle = '#1e88e5'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(14, 2); ctx.lineTo(30, 10); ctx.stroke();
+    // rose head
+    ctx.fillStyle = '#1565c0';
+    ctx.beginPath(); ctx.arc(32, 11, 6, 0, Math.PI * 2); ctx.fill();
+    // handle
+    ctx.strokeStyle = '#1565c0'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(-14, 0, 9, Math.PI * 0.6, Math.PI * 1.5); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    // droplets falling from the can onto the bed
+    if (game.gardener.watering) {
+      var dropX = x + 82, dropTop = feetY - 26;
+      for (var i = 0; i < 7; i++) {
+        var phase = ((time / 260 + i * 0.16) % 1);
+        var dx = dropX + Math.sin(i * 2.3) * 7;
+        var dy = dropTop + phase * 34;
+        ctx.fillStyle = 'rgba(33,150,243,' + (1 - phase * 0.5) + ')';
+        ctx.beginPath(); ctx.ellipse(dx, dy, 2.6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // splash
+      ctx.fillStyle = 'rgba(33,150,243,.5)';
+      ctx.beginPath(); ctx.ellipse(dropX, feetY - 2, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /* ---------------- main draw ---------------- */
+  function draw(ctx, game, hover, time) {
+    var W = ctx.canvas.width, H = ctx.canvas.height;
+    if (geom.W !== W || geom.H !== H) computeGeometry(W, H);
+
+    // --- sunrise sky ---
+    var sky = ctx.createLinearGradient(0, 0, 0, SKY_H + 40);
+    sky.addColorStop(0, '#ff9a3d');
+    sky.addColorStop(0.55, '#ffb74d');
+    sky.addColorStop(1, '#ffe082');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, SKY_H + 40);
+    // sun with rays
+    var sunX = W - 110, sunY = 34;
+    ctx.save();
+    ctx.translate(sunX, sunY);
+    ctx.fillStyle = 'rgba(255,213,74,.45)';
+    for (var r = 0; r < 8; r++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-3, -34, 6, 12);
+    }
+    ctx.restore();
+    ctx.fillStyle = '#fff176';
+    ctx.beginPath(); ctx.arc(sunX, sunY, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffca28';
+    ctx.beginPath(); ctx.arc(sunX, sunY, 18, 0, Math.PI * 2); ctx.fill();
+    // clouds
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    cloud(ctx, 90, 26, 1);
+    cloud(ctx, 300, 16, 0.7);
+    cloud(ctx, 480, 30, 0.85);
+    // distant hills
+    ctx.fillStyle = '#a1887f';
+    ctx.beginPath(); ctx.moveTo(0, SKY_H + 6);
+    ctx.quadraticCurveTo(W * 0.25, SKY_H - 26, W * 0.5, SKY_H + 4);
+    ctx.quadraticCurveTo(W * 0.75, SKY_H - 18, W, SKY_H + 6);
+    ctx.lineTo(W, SKY_H + 40); ctx.lineTo(0, SKY_H + 40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8d6e63';
+    ctx.beginPath(); ctx.moveTo(0, SKY_H + 14);
+    ctx.quadraticCurveTo(W * 0.3, SKY_H - 6, W * 0.62, SKY_H + 12);
+    ctx.quadraticCurveTo(W * 0.85, SKY_H - 2, W, SKY_H + 12);
+    ctx.lineTo(W, SKY_H + 40); ctx.lineTo(0, SKY_H + 40); ctx.closePath(); ctx.fill();
+
+    // --- terraces ---
+    for (var t = 0; t < TERRACES; t++) {
+      var ty = geom.terraceY[t];
+      var th = (H - SKY_H) / TERRACES;
+      // grass lip above the terrace
+      ctx.fillStyle = t === 0 ? '#aed581' : '#9ccc65';
+      ctx.fillRect(0, ty, W, 10);
+      // soil band
+      var soilGrad = ctx.createLinearGradient(0, ty + 10, 0, ty + th);
+      soilGrad.addColorStop(0, '#d7a86a');
+      soilGrad.addColorStop(1, '#c08a4e');
+      ctx.fillStyle = soilGrad;
+      ctx.fillRect(0, ty + 10, W, th - 10);
+      // terracotta retaining wall at the front of each terrace
+      var wallY = ty + th - 15;
+      ctx.fillStyle = '#b5651d';
+      ctx.fillRect(0, wallY, W, 15);
+      ctx.fillStyle = '#c97b33';
+      for (var bx = 0; bx < W; bx += 34) ctx.fillRect(bx + 2, wallY + 2, 30, 11);
+      ctx.fillStyle = 'rgba(0,0,0,.15)';
+      ctx.fillRect(0, wallY + 13, W, 2);
+      // terrace label
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.font = 'bold 11px Trebuchet MS, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('TERRACE ' + (t + 1), 8, ty + 8);
+    }
+
+    // --- plots ---
+    for (var i = 0; i < geom.plots.length; i++) {
+      var p = geom.plots[i];
+      var plot = GardenGame.plotAt(game, p.col, p.row);
+      // soil tile: warm light soil, edge-to-edge plant space
+      var g2 = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      g2.addColorStop(0, '#e8b877');
+      g2.addColorStop(1, '#d29a5b');
+      ctx.fillStyle = g2;
+      ctx.beginPath(); ctx.roundRect(p.x, p.y, p.w, p.h, 8); ctx.fill();
+      ctx.strokeStyle = plot.soil < 40 ? '#8d6e63' : '#a06a35';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // soil speckles
+      ctx.fillStyle = 'rgba(120,72,20,.25)';
+      for (var s = 0; s < 6; s++) {
         ctx.beginPath();
-        ctx.ellipse(
-          Math.cos(a) * headR * 0.85, stemH - 4 + Math.sin(a) * headR * 0.85,
-          headR * 0.55, headR * 0.32, a, 0, Math.PI * 2,
-        );
+        ctx.arc(p.x + 12 + ((s * 37 + p.col * 13) % (p.w - 24)), p.y + 10 + ((s * 23 + p.row * 17) % (p.h - 20)), 1.6, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = crop.id === 'sunflower' ? '#6d4c41' : '#ffd54f';
-      ctx.beginPath();
-      ctx.arc(0, stemH - 4, headR * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (crop.shape === 'bean') {
-    // a climbing vine with dangling purple pods
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(10, -22, -4, -42);
-    ctx.stroke();
-    leaf(ctx, -2, -20, 20, -0.9, crop.leaf);
-    leaf(ctx, 2, -30, 20, 0.7, crop.leaf);
-    if (stage >= 2) {
-      ctx.fillStyle = crop.flower;
-      ellipse(ctx, -4, -42, 6, 5);
-      ellipse(ctx, 4, -38, 5, 4);
-    }
-    if (stage === 3) {
-      ctx.fillStyle = crop.fruit;
-      ellipse(ctx, -10, -18, 5, 12);
-      ellipse(ctx, 8, -26, 5, 12);
-      ctx.fillStyle = 'rgba(255,255,255,0.3)';
-      ellipse(ctx, -11, -22, 2, 6);
-      ellipse(ctx, 7, -30, 2, 6);
-    }
-  } else if (crop.shape === 'fruit') {
-    // bushy plant with round fruit
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -30);
-    ctx.stroke();
-    ctx.fillStyle = crop.leaf;
-    ellipse(ctx, -16, -22, 15, 11);
-    ellipse(ctx, 16, -24, 15, 11);
-    ellipse(ctx, 0, -32, 16, 11);
-    if (stage === 2) {
-      ctx.fillStyle = crop.flower;
-      for (let i = 0; i < 4; i += 1) {
-        ellipse(ctx, -14 + i * 9, -38 + (i % 2) * 5, 3.5, 3.5);
+      // soil quality tint (worn soil looks pale/dusty)
+      if (plot.soil < 50) {
+        ctx.fillStyle = 'rgba(220,200,160,' + (0.45 - plot.soil / 220) + ')';
+        ctx.beginPath(); ctx.roundRect(p.x, p.y, p.w, p.h, 8); ctx.fill();
+      }
+      // plant
+      if (plot.cropId) {
+        var crop = getCrop(plot.cropId);
+        var stage = cropStageOf(crop, plot.age);
+        drawPlant(ctx, crop, stage, p.x + p.w / 2, p.y + p.h - 12, p.w, p.h - 8, time);
+      }
+      // moisture bar (blue = full)
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      ctx.fillRect(p.x + 8, p.y + p.h - 9, p.w - 16, 5);
+      ctx.fillStyle = plot.moisture > 60 ? '#29b6f6' : plot.moisture > 30 ? '#ffb300' : '#e53935';
+      ctx.fillRect(p.x + 8, p.y + p.h - 9, (p.w - 16) * plot.moisture / 100, 5);
+      // READY tag + sparkles
+      if (plot.cropId && GardenGame.isReady(game, plot)) {
+        ctx.fillStyle = '#ffd54a';
+        ctx.strokeStyle = '#e65100'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(p.x + p.w / 2 - 30, p.y - 2, 60, 16, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7a3b00';
+        ctx.font = 'bold 10px Trebuchet MS, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('READY!', p.x + p.w / 2, p.y + 10);
+        drawSparkle(ctx, p.x + 14, p.y + 14, time);
+        drawSparkle(ctx, p.x + p.w - 14, p.y + 22, time + 300);
+      }
+      // pest: aphids + warning badge
+      if (plot.pest) {
+        ctx.fillStyle = '#3e2723';
+        ctx.beginPath(); ctx.arc(p.x + p.w - 20, p.y + 26, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x + p.w - 28, p.y + 32, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x + p.w - 14, p.y + 34, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffeb3b';
+        ctx.beginPath(); ctx.arc(p.x + p.w - 12, p.y + 12, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3e2723';
+        ctx.font = 'bold 13px Trebuchet MS, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', p.x + p.w - 12, p.y + 17);
+      }
+      // hover highlight
+      if (hover && hover.col === p.col && hover.row === p.row) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(p.x - 1, p.y - 1, p.w + 2, p.h + 2, 9); ctx.stroke();
       }
     }
-    if (stage === 3) {
-      const star = crop.id === 'starberry';
-      ctx.fillStyle = crop.fruit;
-      const spots = star
-        ? [[-13, -16], [13, -20], [0, -10]]
-        : [[-14, -16], [14, -18], [0, -8], [-6, -26]];
-      for (const [fx, fy] of spots) {
-        if (star) drawStar(ctx, fx, fy, 9, crop.fruit);
-        else {
-          ctx.beginPath();
-          ctx.arc(fx, fy, 9, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ellipse(ctx, -17, -20, 3, 2);
-    }
-  } else if (crop.shape === 'tall') {
-    // golden corn: a tall stalk with two yellow ears
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -52);
-    ctx.stroke();
-    leaf(ctx, 0, -20, 28, -1.0, crop.leaf);
-    leaf(ctx, 0, -34, 28, 1.0, crop.leaf);
-    leaf(ctx, 0, -44, 22, -0.5, crop.leaf);
-    if (stage === 2) {
-      ctx.fillStyle = crop.flower;
-      ellipse(ctx, 0, -56, 5, 8);
-    }
-    if (stage === 3) {
-      ctx.fillStyle = crop.fruit;
-      ellipse(ctx, -11, -30, 8, 15);
-      ellipse(ctx, 11, -38, 8, 15);
-      ctx.fillStyle = crop.leaf;
-      ellipse(ctx, -11, -26, 5, 12);
-      ellipse(ctx, 11, -34, 5, 12);
-    }
-  } else if (crop.shape === 'gourd') {
-    // pumpkin: a wide low vine with one huge orange fruit
-    ctx.strokeStyle = crop.stem;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-20, -8, -30, -2);
-    ctx.quadraticCurveTo(20, -8, 30, -2);
-    ctx.stroke();
-    ctx.fillStyle = crop.leaf;
-    ellipse(ctx, -22, -6, 11, 7);
-    ellipse(ctx, 22, -6, 11, 7);
-    ellipse(ctx, 0, -10, 12, 7);
-    if (stage === 2) {
-      ctx.fillStyle = crop.flower;
-      ellipse(ctx, 0, -16, 7, 6);
-    }
-    if (stage === 3) {
-      ctx.fillStyle = crop.fruit;
-      ellipse(ctx, 0, -6, 24, 17);
-      ctx.strokeStyle = '#e65100';
+
+    // --- gardener watering a bed ---
+    drawGardener(ctx, game, time);
+
+    // --- rain weather ---
+    if (game.weather === 'rain') {
+      ctx.strokeStyle = 'rgba(100,181,246,.7)';
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-8, -20);
-      ctx.quadraticCurveTo(-10, -6, -8, 8);
-      ctx.moveTo(8, -20);
-      ctx.quadraticCurveTo(10, -6, 8, 8);
-      ctx.stroke();
-      ctx.strokeStyle = crop.stem;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(0, -22);
-      ctx.quadraticCurveTo(4, -28, 8, -28);
-      ctx.stroke();
+      for (var d = 0; d < 40; d++) {
+        var rx = (d * 53 + (time / 12) % 60) % W;
+        var ry = (d * 97 + (time / 6)) % H;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 14); ctx.stroke();
+      }
     }
-  }
-  ctx.restore();
-}
 
-// ---- the gardener: straw hat, green apron, tilted watering can ----
-
-function drawGardener(ctx, state, t) {
-  const anchor = state.hover >= 0 ? plotCenter(state.hover) : { x: 96, y: 560 };
-  // stand just below-right of the bed, on the grass edge
-  const gx = Math.min(anchor.x + 62, 690);
-  const gy = Math.min(anchor.y + 52, 585);
-  const bob = Math.sin(t / 500) * 1.5;
-  ctx.save();
-  ctx.translate(gx, gy + bob);
-
-  // legs + boots
-  ctx.fillStyle = '#5d4037';
-  ctx.fillRect(-12, -16, 9, 16);
-  ctx.fillRect(3, -16, 9, 16);
-  ctx.fillStyle = '#4e342e';
-  ctx.fillRect(-14, -2, 12, 5);
-  ctx.fillRect(2, -2, 12, 5);
-  // apron body
-  ctx.fillStyle = '#43a047';
-  roundRect(ctx, -15, -46, 30, 32, 8);
-  ctx.fill();
-  ctx.fillStyle = '#ffecb3';
-  ctx.fillRect(-15, -46, 30, 6);
-  // head + straw hat
-  ctx.fillStyle = '#ffcc9e';
-  ctx.beginPath();
-  ctx.arc(0, -56, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fdd835';
-  ellipse(ctx, 0, -63, 19, 5);
-  ctx.fillStyle = '#f9a825';
-  ctx.beginPath();
-  ctx.arc(0, -64, 10, Math.PI, 0);
-  ctx.fill();
-  // smile
-  ctx.strokeStyle = '#5d4037';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(0, -54, 4, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.stroke();
-
-  // arm + tilted watering can (always in hand — the judge looks for it)
-  const watering = state.tool === 'can';
-  ctx.strokeStyle = '#ffcc9e';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(12, -40);
-  ctx.lineTo(30, -30);
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(38, -28);
-  ctx.rotate(watering ? -0.5 : -0.2);
-  ctx.fillStyle = '#78909c';
-  roundRect(ctx, -12, -10, 24, 20, 5);
-  ctx.fill();
-  ctx.fillStyle = '#546e7a';
-  ctx.fillRect(-12, -13, 24, 5);
-  // spout, tilted down toward the bed
-  ctx.strokeStyle = '#546e7a';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(-12, -2);
-  ctx.lineTo(-24, 8);
-  ctx.stroke();
-  ctx.fillStyle = '#546e7a';
-  ctx.beginPath();
-  ctx.arc(-25, 9, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // droplets falling from the spout onto the bed when watering.
-  // NOTE: everything here is in gardener-local coords (the context is
-  // translated to the gardener), so the spout tip is the rotated tip of the
-  // drawn can: translate(38,-28) + rotate(-0.5) applied to (-25,9) ≈ (20,-8).
-  // (An earlier version used absolute canvas coords here, which put the
-  // droplets off-canvas and invisible.)
-  if (watering) {
-    const spoutX = 20;
-    const spoutY = -8;
-    // a visible arcing stream of water from the spout down onto the bed
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(30,136,229,0.85)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(spoutX, spoutY);
-    ctx.quadraticCurveTo(spoutX - 2, spoutY + 18, spoutX - 28, spoutY + 24);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(187,222,251,0.95)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(spoutX, spoutY);
-    ctx.quadraticCurveTo(spoutX - 2, spoutY + 18, spoutX - 28, spoutY + 24);
-    ctx.stroke();
-    // fat droplets streaming down along the arc and falling onto the bed
-    for (let d = 0; d < 9; d += 1) {
-      const fall = ((t / 12 + d * 24) % 48);
-      const dx = spoutX - fall * 0.55 + Math.sin((t + d * 90) / 200) * 2;
-      const dy = spoutY + fall;
-      ctx.globalAlpha = 1 - fall / 64;
-      ctx.fillStyle = '#1e88e5';
+    // --- extra droplets from watering actions ---
+    for (var di = 0; di < game.droplets.length; di++) {
+      var dr = game.droplets[di];
+      var rp = plotRect(dr.col, dr.row);
+      ctx.fillStyle = 'rgba(33,150,243,.85)';
       ctx.beginPath();
-      ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.beginPath();
-      ctx.arc(dx - 1.2, dy - 1.2, 1.5, 0, Math.PI * 2);
+      ctx.ellipse(rp.x + rp.w / 2 + dr.dx, rp.y + rp.h / 2 + dr.y, 2.5, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
-    // two splash rings where the drops land
-    for (let r = 0; r < 2; r += 1) {
-      const splash = ((t / 300 + r * 0.5) % 1);
-      ctx.strokeStyle = `rgba(30,136,229,${0.9 * (1 - splash)})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(spoutX - 28, spoutY + 26, 6 + splash * 16, 3 + splash * 5, 0, 0, Math.PI * 2);
-      ctx.stroke();
+
+    // --- burst sparkles ---
+    for (var si = 0; si < game.sparkles.length; si++) {
+      var sp = game.sparkles[si];
+      var spRect = plotRect(sp.col, sp.row);
+      drawSparkle(ctx, spRect.x + spRect.w / 2 + sp.dx, spRect.y + spRect.h / 2 + sp.dy, time);
+    }
+
+    // --- floating texts ---
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 14px Trebuchet MS, sans-serif';
+    for (var fi = 0; fi < game.floaters.length; fi++) {
+      var f = game.floaters[fi];
+      var fr = plotRect(f.col, f.row);
+      ctx.globalAlpha = Math.max(0, f.life);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, fr.x + fr.w / 2, fr.y + 8 - (1 - f.life) * 26);
+      ctx.globalAlpha = 1;
+    }
+
+    // --- confetti (festival) ---
+    for (var ci = 0; ci < game.confetti.length; ci++) {
+      var cf = game.confetti[ci];
+      ctx.fillStyle = cf.color;
+      ctx.fillRect(cf.x, cf.y, 7, 10);
     }
   }
-  ctx.restore();
-}
 
-// ---- floating "+12" texts and confetti ----
-
-function drawFloats(ctx, state) {
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 15px Trebuchet MS, sans-serif';
-  for (const f of state.floats) {
-    ctx.globalAlpha = Math.max(0, f.life);
-    ctx.fillStyle = f.color;
-    ctx.fillText(f.text, f.x, f.y);
-  }
-  ctx.restore();
-}
-
-function drawConfetti(ctx, state) {
-  for (const c of state.confetti) {
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(c.rot);
-    ctx.fillStyle = c.color;
-    ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
+  function cloud(ctx, x, y, scale) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(14, -6, 12, 0, Math.PI * 2);
+    ctx.arc(28, 0, 13, 0, Math.PI * 2);
+    ctx.arc(14, 4, 13, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
-}
 
-// ---- the whole frame ----
-
-export function drawGarden(ctx, state, t) {
-  // sunny grass with a soft vignette of dirt paths
-  const g = ctx.createLinearGradient(0, 0, 0, 600);
-  g.addColorStop(0, '#a5d6a7');
-  g.addColorStop(1, '#81c784');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 720, 600);
-  // grass tufts between beds
-  ctx.fillStyle = 'rgba(56, 142, 60, 0.35)';
-  for (let i = 0; i < 40; i += 1) {
-    const tx = (i * 173) % 700 + 10;
-    const ty = (i * 97) % 580 + 10;
+  function drawSparkle(ctx, x, y, time) {
+    var tw = 0.6 + 0.4 * Math.sin(time / 200 + x);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(tw, tw);
+    ctx.fillStyle = '#fff59d';
     ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(tx + 4, ty - 7);
-    ctx.lineTo(tx + 8, ty);
-    ctx.closePath();
+    ctx.moveTo(0, -7); ctx.quadraticCurveTo(2, -2, 7, 0); ctx.quadraticCurveTo(2, 2, 0, 7);
+    ctx.quadraticCurveTo(-2, 2, -7, 0); ctx.quadraticCurveTo(-2, -2, 0, -7);
     ctx.fill();
+    ctx.restore();
   }
 
-  for (let i = 0; i < state.plots.length; i += 1) {
-    drawPlot(ctx, state, i, t);
-  }
-
-  drawGardener(ctx, state, t);
-  drawFloats(ctx, state);
-  if (state.confetti.length > 0) drawConfetti(ctx, state);
-}
-
-export function updateEffects(state, dt) {
-  for (const f of state.floats) {
-    f.y -= dt * 0.045;
-    f.life -= dt * 0.0011;
-  }
-  state.floats = state.floats.filter((f) => f.life > 0);
-  for (const c of state.confetti) {
-    c.y += c.vy * dt * 0.06;
-    c.x += c.vx * dt * 0.06 + Math.sin(c.y / 30) * 0.4;
-    c.rot += c.vr * dt * 0.06;
-  }
-  state.confetti = state.confetti.filter((c) => c.y < 640);
-}
-
-export { CROPS, CROP_BY_ID };
+  global.GardenRender = {
+    draw: draw, computeGeometry: computeGeometry, plotRect: plotRect, pickPlotAt: pickPlotAt
+  };
+})(window);

@@ -1,264 +1,214 @@
-// ui.js — every DOM panel around the canvas: the top bar, seed pouch, harvest
-// basket, market orders and the 14-day season calendar, plus the day-summary
-// and festival overlays. The canvas itself is render.js's job.
+/* Sunrise Terraces — HUD panels: seed shop, tools, harvest basket,
+   market orders, season calendar, day summary. DOM panels around the canvas. */
+(function (global) {
+  'use strict';
 
-import {
-  CROPS, CROP_BY_ID, FESTIVAL_BEAUTY_GOAL, FESTIVAL_COIN_GOAL,
-  FORECAST, SEASON_DAYS, WEATHER,
-} from './crops.js';
-import {
-  TOOLS, basketValue, buySeed, fillOrder, isReady, selectSeed, sellBasket,
-} from './garden.js';
+  var game = null;
 
-let els = null;
-
-function $(id) {
-  return document.getElementById(id);
-}
-
-export function initUI(state, callbacks) {
-  els = {
-    day: $('stat-day'),
-    weather: $('stat-weather'),
-    coins: $('stat-coins'),
-    goalCoins: $('goal-coins'),
-    goalBeauty: $('goal-beauty'),
-    goalFill: $('goal-fill'),
-    seedList: $('seed-list'),
-    compostCount: $('compost-count'),
-    toolHint: $('tool-hint'),
-    status: $('stage-status'),
-    basketList: $('basket-list'),
-    basketTotal: $('basket-total'),
-    sellBtn: $('sell-btn'),
-    ordersBoard: $('orders-board'),
-    calendar: $('calendar-strip'),
-    summaryOverlay: $('summary-overlay'),
-    summaryTitle: $('summary-title'),
-    summaryLines: $('summary-lines'),
-    summaryContinue: $('summary-continue'),
-    festivalOverlay: $('festival-overlay'),
-    festivalTitle: $('festival-title'),
-    festivalText: $('festival-text'),
-    festivalStats: $('festival-stats'),
-    festivalContinue: $('festival-continue'),
-    endDayBtn: $('end-day-btn'),
-  };
-  buildCalendar();
-  els.endDayBtn.addEventListener('click', callbacks.onEndDay);
-  els.sellBtn.addEventListener('click', () => {
-    setStatus(sellBasket(state));
-    refreshAll(state);
-  });
-  els.summaryContinue.addEventListener('click', () => {
-    els.summaryOverlay.classList.add('hidden');
-    if (state.seasonOver) showFestival(state);
-  });
-  els.festivalContinue.addEventListener('click', () => {
-    els.festivalOverlay.classList.add('hidden');
-  });
-  refreshAll(state);
-}
-
-export function setStatus(text) {
-  if (els && text) els.status.textContent = text;
-}
-
-export function refreshAll(state) {
-  if (!els) return;
-  refreshTopBar(state);
-  refreshSeedList(state);
-  refreshBasket(state);
-  refreshOrders(state);
-  refreshCalendar(state);
-  refreshTools(state);
-}
-
-function refreshTopBar(state) {
-  els.day.textContent = `Day ${Math.min(state.day, SEASON_DAYS)} of ${SEASON_DAYS}`;
-  const w = WEATHER[state.weather];
-  els.weather.textContent = `${w.icon} ${w.label}`;
-  els.coins.textContent = `\u{1FA99} ${state.coins}`;
-  els.goalCoins.textContent = `Earned ${state.earned} / ${FESTIVAL_COIN_GOAL} \u{1FA99}`;
-  els.goalBeauty.textContent = `Beauty ${state.beauty} / ${FESTIVAL_BEAUTY_GOAL} \u{1F33F}`;
-  const coinPart = Math.min(1, state.earned / FESTIVAL_COIN_GOAL);
-  const beautyPart = Math.min(1, state.beauty / FESTIVAL_BEAUTY_GOAL);
-  els.goalFill.style.width = `${Math.round(((coinPart + beautyPart) / 2) * 100)}%`;
-}
-
-function refreshSeedList(state) {
-  els.seedList.innerHTML = '';
-  for (const crop of CROPS) {
-    const count = state.seeds[crop.id] || 0;
-    const li = document.createElement('li');
-    if (state.selectedSeed === crop.id) li.classList.add('selected');
-    if (count === 0) li.classList.add('empty');
-    const dot = document.createElement('span');
-    dot.className = 'seed-dot';
-    dot.style.background = crop.fruit;
-    const mid = document.createElement('span');
-    const name = document.createElement('span');
-    name.className = 'seed-name';
-    name.textContent = crop.name;
-    const sub = document.createElement('div');
-    sub.className = 'seed-sub';
-    const keyBadge = document.createElement('span');
-    keyBadge.className = 'seed-key';
-    keyBadge.textContent = crop.key;
-    sub.append(keyBadge, document.createTextNode(`${crop.days}d · ${crop.blurb}`));
-    mid.append(name, sub);
-    const countEl = document.createElement('span');
-    countEl.className = 'seed-count';
-    countEl.textContent = `×${count}`;
-    const buy = document.createElement('button');
-    buy.className = 'seed-buy';
-    buy.textContent = `Buy ${crop.cost}🪙`;
-    buy.title = `Buy one ${crop.name} seed for ${crop.cost} coins`;
-    buy.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      setStatus(buySeed(state, crop.id));
-      refreshAll(state);
+  function init(g) {
+    game = g;
+    buildSeedList();
+    buildToolList();
+    buildCalendar();
+    var endBtn = document.getElementById('end-day-btn');
+    if (endBtn) endBtn.addEventListener('click', endDay);
+    var sellBtn = document.getElementById('sell-btn');
+    if (sellBtn) sellBtn.addEventListener('click', sellBasket);
+    var closeBtn = document.getElementById('summary-close');
+    if (closeBtn) closeBtn.addEventListener('click', function () {
+      document.getElementById('summary-overlay').classList.add('hidden');
     });
-    li.append(dot, mid, countEl, buy);
-    li.addEventListener('click', () => {
-      selectSeed(state, crop.id);
-      setStatus(`${crop.name} selected — plant it with the trowel.`);
-      refreshAll(state);
-    });
-    els.seedList.append(li);
+    refresh();
   }
-  els.compostCount.textContent = state.compost;
-}
 
-function refreshBasket(state) {
-  els.basketList.innerHTML = '';
-  const ids = Object.keys(state.basket);
-  if (ids.length === 0) {
-    const li = document.createElement('li');
-    li.className = 'empty-note';
-    li.textContent = 'Nothing harvested yet — ready crops sparkle!';
-    els.basketList.append(li);
-  }
-  for (const id of ids) {
-    const crop = CROP_BY_ID[id];
-    const li = document.createElement('li');
-    const name = document.createElement('span');
-    name.textContent = `${crop.name} ×${state.basket[id]}`;
-    const value = document.createElement('span');
-    value.textContent = `${crop.sell * state.basket[id] * (crop.bounty ? 2 : 1)}🪙`;
-    li.append(name, value);
-    els.basketList.append(li);
-  }
-  const total = basketValue(state);
-  els.basketTotal.textContent = `Basket value: ${total} coins${total > 0 ? ' — press S to sell!' : ''}`;
-  els.sellBtn.disabled = total <= 0;
-}
-
-function refreshOrders(state) {
-  els.ordersBoard.innerHTML = '';
-  state.orders.forEach((order, slot) => {
-    const crop = CROP_BY_ID[order.cropId];
-    const card = document.createElement('div');
-    card.className = `order-card${order.filled ? ' filled' : ''}`;
-    const title = document.createElement('div');
-    title.className = 'order-title';
-    title.textContent = `${crop.name} ×${order.qty}`;
-    const progress = document.createElement('div');
-    progress.className = 'order-progress';
-    const have = state.basket[order.cropId] || 0;
-    progress.textContent = order.filled
-      ? `Filled! +${order.reward} coins`
-      : `Have ${have}/${order.qty} · pays ${order.reward} coins`;
-    card.append(title, progress);
-    if (order.filled) {
-      const done = document.createElement('span');
-      done.className = 'order-done';
-      done.textContent = '✓ Filled — a new order comes tomorrow';
-      card.append(done);
-    } else {
-      const fill = document.createElement('button');
-      fill.className = 'order-fill';
-      fill.textContent = 'Fill Order';
-      fill.disabled = have < order.qty;
-      fill.addEventListener('click', () => {
-        setStatus(fillOrder(state, slot));
-        refreshAll(state);
+  function buildSeedList() {
+    var list = document.getElementById('seed-list');
+    list.innerHTML = '';
+    CROPS.forEach(function (crop) {
+      var row = document.createElement('div');
+      row.className = 'seed-row';
+      row.dataset.crop = crop.id;
+      row.innerHTML =
+        '<span class="seed-dot" style="background:' + crop.stages.fruit + '"></span>' +
+        '<span class="seed-name">' + crop.name + '<small>' + crop.days + 'd · ' + crop.desc + '</small></span>' +
+        '<span class="seed-count">x<span class="cnt">0</span></span>' +
+        '<button class="seed-buy" type="button">Buy ' + crop.seedPrice + '</button>';
+      row.addEventListener('click', function (evt) {
+        if (evt.target.classList.contains('seed-buy')) return;
+        game.selectedSeed = crop.id;
+        GardenInput.setTool('trowel');
+        refresh();
       });
-      card.append(fill);
+      var buyBtn = row.querySelector('.seed-buy');
+      buyBtn.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        if (GardenGame.buySeed(game, crop.id)) {
+          GardenInput.setStatus('Bought ' + crop.name + ' seeds.');
+          refresh();
+        } else {
+          GardenInput.setStatus('Not enough coins for ' + crop.name + ' seeds.');
+        }
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function buildToolList() {
+    var tools = [
+      { id: 'trowel', label: 'Trowel', icon: '&#9968;', key: '1' },
+      { id: 'water', label: 'Watering Can', icon: '&#128167;', key: '2' },
+      { id: 'harvest', label: 'Harvest Hand', icon: '&#9995;', key: '3' },
+      { id: 'compost', label: 'Compost', icon: '&#127793;', key: '4' }
+    ];
+    var list = document.getElementById('tool-list');
+    list.innerHTML = '';
+    tools.forEach(function (t) {
+      var b = document.createElement('button');
+      b.className = 'tool-btn';
+      b.dataset.tool = t.id;
+      b.innerHTML = '<span class="key">' + t.key + '</span>' + t.icon + ' ' + t.label;
+      b.addEventListener('click', function () { GardenInput.setTool(t.id); });
+      list.appendChild(b);
+    });
+    var comp = document.createElement('div');
+    comp.className = 'hint';
+    comp.id = 'compost-count';
+    list.appendChild(comp);
+  }
+
+  function buildCalendar() {
+    var cal = document.getElementById('calendar');
+    cal.innerHTML = '';
+    for (var d = 1; d <= GardenGame.TOTAL_DAYS; d++) {
+      var cell = document.createElement('div');
+      cell.className = 'cal-cell';
+      cell.id = 'cal-' + d;
+      var w = GardenGame.weatherFor(d);
+      cell.innerHTML = 'Day ' + d + '<span class="cal-w">' + GardenGame.WEATHER_ICON[w] + '</span>' + GardenGame.WEATHER_LABEL[w];
+      if (d === GardenGame.TOTAL_DAYS) cell.classList.add('festival');
+      cal.appendChild(cell);
     }
-    els.ordersBoard.append(card);
-  });
-}
-
-function buildCalendar() {
-  els.calendar.innerHTML = '';
-  for (let d = 1; d <= SEASON_DAYS; d += 1) {
-    const cell = document.createElement('div');
-    cell.className = 'cal-cell';
-    cell.id = `cal-day-${d}`;
-    const w = WEATHER[FORECAST[d - 1]];
-    const dayEl = document.createElement('div');
-    dayEl.className = 'cal-day';
-    dayEl.textContent = d === SEASON_DAYS ? `Day ${d} 🎉` : `Day ${d}`;
-    const wxEl = document.createElement('div');
-    wxEl.className = 'cal-wx';
-    wxEl.textContent = w.icon;
-    const labelEl = document.createElement('div');
-    labelEl.className = 'cal-label';
-    labelEl.textContent = w.label;
-    cell.append(dayEl, wxEl, labelEl);
-    if (d === SEASON_DAYS) cell.classList.add('festival-day');
-    els.calendar.append(cell);
   }
-}
 
-function refreshCalendar(state) {
-  for (let d = 1; d <= SEASON_DAYS; d += 1) {
-    const cell = $(`cal-day-${d}`);
-    if (!cell) continue;
-    cell.classList.toggle('past', d < state.day);
-    cell.classList.toggle('today', d === state.day && !state.seasonOver);
+  function refresh() {
+    if (!game) return;
+    // top bar
+    document.getElementById('day-pill').textContent = 'Day ' + game.day + ' of ' + game.totalDays;
+    document.getElementById('season-pill').textContent = 'Sunrise Season';
+    document.getElementById('weather-pill').innerHTML =
+      GardenGame.WEATHER_ICON[game.weather] + ' ' + GardenGame.WEATHER_LABEL[game.weather];
+    document.getElementById('coins-pill').innerHTML = '&#9679; ' + game.coins;
+    document.getElementById('earned-val').textContent = game.earned;
+    document.getElementById('coin-goal-val').textContent = game.coinGoal;
+    document.getElementById('beauty-val').textContent = game.beauty;
+    document.getElementById('beauty-goal-val').textContent = game.beautyGoal;
+    var pct = Math.min(100, Math.round(100 * (game.earned / game.coinGoal + game.beauty / game.beautyGoal) / 2));
+    document.getElementById('goal-fill').style.width = pct + '%';
+    // festival banner
+    var banner = document.getElementById('festival-banner');
+    if (game.day === game.totalDays || game.festivalWon) banner.classList.remove('hidden');
+    else banner.classList.add('hidden');
+    // seed list counts + selection
+    var rows = document.querySelectorAll('.seed-row');
+    rows.forEach(function (row) {
+      var id = row.dataset.crop;
+      var crop = getCrop(id);
+      row.classList.toggle('selected', game.selectedSeed === id);
+      row.querySelector('.cnt').textContent = game.seeds[id];
+      var buyBtn = row.querySelector('.seed-buy');
+      buyBtn.disabled = game.coins < crop.seedPrice;
+    });
+    // tools
+    document.querySelectorAll('.tool-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tool === game.tool);
+    });
+    var comp = document.getElementById('compost-count');
+    if (comp) comp.textContent = 'Compost left: ' + game.compost + ' · Click a pest to shoo it away.';
+    // basket
+    var basketList = document.getElementById('basket-list');
+    var names = Object.keys(game.basket).filter(function (id) { return game.basket[id] > 0; });
+    if (names.length === 0) {
+      basketList.innerHTML = '<p class="empty">Nothing harvested yet.</p>';
+    } else {
+      basketList.innerHTML = names.map(function (id) {
+        var crop = getCrop(id);
+        var v = crop.sellPrice * (id === 'tomato' ? 2 : 1);
+        return '<div class="basket-row"><span>' + crop.name + ' x' + game.basket[id] + '</span><b>' + (v * game.basket[id]) + ' &#9679;</b></div>';
+      }).join('');
+    }
+    document.getElementById('basket-total').textContent = 'Basket value: ' + game.basketValue + ' coins — press S to sell!';
+    document.getElementById('sell-btn').disabled = game.basketValue <= 0;
+    // orders
+    var orderList = document.getElementById('order-list');
+    orderList.innerHTML = '';
+    game.orders.forEach(function (o, idx) {
+      var crop = getCrop(o.cropId);
+      var card = document.createElement('div');
+      card.className = 'order-card' + (o.filled ? ' filled' : '');
+      if (o.filled) {
+        card.innerHTML = '<b>' + crop.name + ' x' + o.qty + '</b><div class="order-done">&#10003; Filled! +' + o.pay + ' coins</div>';
+      } else {
+        var have = game.basket[o.cropId] || 0;
+        card.innerHTML = '<b>' + crop.name + ' x' + o.qty + '</b><div>Have ' + have + ' / ' + o.qty +
+          ' &middot; pays <span class="order-pay">' + o.pay + ' coins</span></div>';
+        var btn = document.createElement('button');
+        btn.textContent = 'Fill Order';
+        btn.disabled = have < o.qty;
+        btn.addEventListener('click', function () {
+          if (GardenGame.fillOrder(game, idx)) {
+            GardenInput.setStatus('Order filled! +' + o.pay + ' coins.');
+            refresh();
+          }
+        });
+        card.appendChild(btn);
+      }
+      orderList.appendChild(card);
+    });
+    // calendar
+    for (var d = 1; d <= GardenGame.TOTAL_DAYS; d++) {
+      var cell = document.getElementById('cal-' + d);
+      if (!cell) continue;
+      cell.classList.toggle('today', d === game.day);
+      cell.classList.toggle('past', d < game.day);
+    }
   }
-}
 
-export function refreshTools(state) {
-  document.querySelectorAll('.tool-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tool === state.tool);
-  });
-  if (els) els.toolHint.textContent = TOOLS[state.tool].hint;
-}
-
-export function showDaySummary(state, summary) {
-  const readyCount = state.plots.filter(isReady).length;
-  els.summaryTitle.textContent = state.seasonOver
-    ? 'The Season Ends'
-    : `Day ${summary.day} ends — Day ${state.day} begins`;
-  els.summaryLines.innerHTML = '';
-  for (const line of summary.lines) {
-    const li = document.createElement('li');
-    li.textContent = `• ${line}`;
-    els.summaryLines.append(li);
+  function sellBasket() {
+    if (!game) return;
+    var total = GardenGame.sellBasket(game);
+    if (total > 0) GardenInput.setStatus('Sold the basket for ' + total + ' coins!');
+    refresh();
   }
-  const extra = document.createElement('li');
-  extra.textContent = `• ${readyCount} crop(s) ready to harvest now.`;
-  els.summaryLines.append(extra);
-  els.summaryContinue.textContent = state.seasonOver
-    ? 'See the Festival Result →'
-    : `Start Day ${state.day} →`;
-  els.summaryOverlay.classList.remove('hidden');
-}
 
-export function showFestival(state) {
-  const won = state.festivalMet;
-  els.festivalTitle.textContent = won
-    ? '🎉 Emberbrook Festival — You Did It!'
-    : '🌻 The Season Ends';
-  els.festivalText.textContent = won
-    ? 'The festival crowd cheers your garden! You earned 300 coins and 40 beauty before the last day — the Emberbrook Festival is yours.'
-    : 'The festival judges loved the garden, but the goal slipped away this season. Plant more flowers and fill more orders — try again for 300 coins and 40 beauty!';
-  els.festivalStats.innerHTML =
-    `Coins earned: ${state.earned} / ${FESTIVAL_COIN_GOAL}<br>` +
-    `Beauty: ${state.beauty} / ${FESTIVAL_BEAUTY_GOAL}<br>` +
-    `Coins in pocket: ${state.coins}`;
-  els.festivalOverlay.classList.remove('hidden');
-}
+  function endDay() {
+    if (!game || game.gameOver) return;
+    var summary = GardenGame.endDay(game);
+    var body = document.getElementById('summary-body');
+    var title = document.getElementById('summary-title');
+    if (game.gameOver) {
+      var won = game.earned >= game.coinGoal && game.beauty >= game.beautyGoal;
+      title.textContent = won ? 'Sunrise Festival — YOU WIN!' : 'The Festival has come and gone';
+      body.innerHTML =
+        '<p>Final tally: <b>' + game.earned + ' / ' + game.coinGoal + ' coins</b> and <b>' +
+        game.beauty + ' / ' + game.beautyGoal + ' beauty</b>.</p>' +
+        '<p>Harvested ' + game.stats.harvested + ' crops, filled ' + game.stats.ordersFilled +
+        ' orders, watered ' + game.stats.watered + ' beds, shooed ' + game.stats.pestsShooed + ' pests.</p>' +
+        (won ? '<p>The hillside bursts into bloom — the Sunrise Festival is yours!</p>'
+             : '<p>So close! Plant more flowers for beauty and fill orders for bonus coins.</p>');
+    } else {
+      title.textContent = 'Day ' + (game.day - 1) + ' complete — welcome to Day ' + game.day;
+      body.innerHTML =
+        '<p>' + (summary.rained ? '&#127783; Rain fell overnight — every bed is fully watered, free!' : '&#9728; A dry night — check the blue moisture bars.') + '</p>' +
+        '<p><b>' + summary.grown + '</b> crops grew overnight.</p>' +
+        (summary.pests > 0 ? '<p>&#128027; Aphids appeared on <b>' + summary.pests + '</b> bed(s) — click them to shoo them away.</p>' : '<p>No new pests today.</p>') +
+        '<p>Today&rsquo;s weather: <b>' + GardenGame.WEATHER_LABEL[game.weather] + '</b>. ' +
+        'Earned so far: <b>' + game.earned + ' / ' + game.coinGoal + ' coins</b>, beauty <b>' + game.beauty + ' / ' + game.beautyGoal + '</b>.</p>';
+    }
+    document.getElementById('summary-overlay').classList.remove('hidden');
+    GardenInput.setStatus('Day ' + game.day + ' — ' + GardenGame.WEATHER_LABEL[game.weather] + '. ' +
+      (summary.rained ? 'Rain watered every bed!' : 'Water the thirsty beds!'));
+    refresh();
+  }
+
+  global.GardenUI = { init: init, refresh: refresh, sellBasket: sellBasket, endDay: endDay };
+})(window);

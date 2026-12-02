@@ -1,69 +1,102 @@
-// input.js — mouse clicks on the garden beds and keyboard shortcuts.
-// One clear job: turn player gestures into game actions, nothing else.
+/* Sunrise Terraces — mouse + keyboard input. */
+(function (global) {
+  'use strict';
 
-import { CROPS } from './crops.js';
-import { applyTool } from './garden.js';
-import { plotAtPoint } from './render.js';
+  var game = null, canvas = null, hover = null, onChange = null;
 
-// Wire the canvas: hover tracks the gardener's bed, click uses the active tool.
-export function attachCanvasInput(canvas, state, onAction) {
-  canvas.addEventListener('mousemove', (ev) => {
-    const rect = canvas.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-    const py = ((ev.clientY - rect.top) / rect.height) * canvas.height;
-    const hit = plotAtPoint(px, py);
-    if (hit !== state.hover) state.hover = hit;
-  });
-  canvas.addEventListener('mouseleave', () => {
-    state.hover = -1;
-  });
-  canvas.addEventListener('click', (ev) => {
-    const rect = canvas.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-    const py = ((ev.clientY - rect.top) / rect.height) * canvas.height;
-    const hit = plotAtPoint(px, py);
-    if (hit < 0) return;
-    onAction(applyTool(state, hit));
-  });
-}
+  function init(g, c, changeCb) {
+    game = g; canvas = c; onChange = changeCb;
+    canvas.addEventListener('mousemove', onMove);
+    canvas.addEventListener('mouseleave', function () { hover = null; });
+    canvas.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+  }
 
-// Keyboard: 1–4 tools, A–J seeds, Enter ends the day, S sells the basket.
-export function attachKeyboard(state, callbacks) {
-  const toolKeys = { 1: 'trowel', 2: 'can', 3: 'hand', 4: 'compost' };
-  window.addEventListener('keydown', (ev) => {
-    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
-    const key = ev.key.toLowerCase();
-    if (toolKeys[ev.key]) {
-      state.tool = toolKeys[ev.key];
-      callbacks.onToolChange(state.tool);
-      ev.preventDefault();
-      return;
-    }
-    const seed = CROPS.find((c) => c.key.toLowerCase() === key);
-    if (seed) {
-      callbacks.onSeedSelect(seed.id);
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key === 'Enter') {
-      callbacks.onEndDay();
-      ev.preventDefault();
-      return;
-    }
-    if (key === 's') {
-      callbacks.onSell();
-      ev.preventDefault();
-    }
-  });
-}
+  function canvasPos(evt) {
+    var r = canvas.getBoundingClientRect();
+    return {
+      x: (evt.clientX - r.left) * (canvas.width / r.width),
+      y: (evt.clientY - r.top) * (canvas.height / r.height)
+    };
+  }
 
-// Tool buttons in the left panel: click to switch tools.
-export function attachToolButtons(state, onToolChange) {
-  const buttons = document.querySelectorAll('.tool-btn');
-  buttons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.tool = btn.dataset.tool;
-      onToolChange(state.tool);
-    });
-  });
-}
+  function onMove(evt) {
+    var p = canvasPos(evt);
+    hover = GardenRender.pickPlotAt(p.x, p.y);
+  }
+
+  function onClick(evt) {
+    if (!game || game.gameOver) return;
+    var p = canvasPos(evt);
+    var hit = GardenRender.pickPlotAt(p.x, p.y);
+    if (!hit) return;
+    actOnPlot(hit.col, hit.row);
+  }
+
+  function actOnPlot(col, row) {
+    var plot = GardenGame.plotAt(game, col, row);
+    var msg = '';
+    if (plot.pest) {
+      GardenGame.shooPest(game, col, row);
+      msg = 'Aphids shooed away!';
+    } else if (game.tool === 'trowel') {
+      var res = GardenGame.plant(game, col, row);
+      if (res === 'ok') msg = 'Planted ' + getCrop(game.selectedSeed).name + '.';
+      else if (res === 'occupied') msg = 'That bed is already planted.';
+      else msg = 'No seeds of that kind — buy some in the Seed Pouch.';
+    } else if (game.tool === 'water') {
+      var w = GardenGame.water(game, col, row);
+      msg = w === 'ok' ? 'Watered! Moisture is full.' : 'Nothing to water there yet.';
+    } else if (game.tool === 'harvest') {
+      var h = GardenGame.harvest(game, col, row);
+      if (h === 'ok') msg = 'Harvested! It is in your basket — press S to sell.';
+      else if (h === 'notready') msg = 'Not ripe yet — give it another day or two.';
+      else msg = 'Nothing to harvest there.';
+    } else if (game.tool === 'compost') {
+      var cp = GardenGame.compost(game, col, row);
+      if (cp === 'ok') msg = 'Compost worked — soil is rich again.';
+      else if (cp === 'nocompost') msg = 'Out of compost!';
+      else msg = 'That soil is already healthy.';
+    }
+    if (msg) setStatus(msg);
+    if (onChange) onChange();
+  }
+
+  function setStatus(text) {
+    var el = document.getElementById('status-line');
+    if (el) el.textContent = text;
+  }
+
+  function onKey(evt) {
+    if (!game) return;
+    var k = evt.key.toLowerCase();
+    var overlay = document.getElementById('summary-overlay');
+    var overlayOpen = overlay && !overlay.classList.contains('hidden');
+    if (k === 'escape' && overlayOpen) { overlay.classList.add('hidden'); return; }
+    if (overlayOpen) return;
+    if (k === '1') setTool('trowel');
+    else if (k === '2') setTool('water');
+    else if (k === '3') setTool('harvest');
+    else if (k === '4') setTool('compost');
+    else if (k === 's') { GardenUI.sellBasket(); }
+    else if (k === 'enter' || k === 'e') { GardenUI.endDay(); }
+  }
+
+  function setTool(tool) {
+    game.tool = tool;
+    var hints = {
+      trowel: 'Trowel: plant the selected seed.',
+      water: 'Watering can: click a bed to water it — watered crops grow overnight.',
+      harvest: 'Harvest hand: click a glowing READY crop to pick it.',
+      compost: 'Compost: click a worn bed to restore its soil (and clear pests).'
+    };
+    var el = document.getElementById('tool-hint');
+    if (el) el.textContent = hints[tool];
+    if (onChange) onChange();
+  }
+
+  global.GardenInput = {
+    init: init, setTool: setTool, setStatus: setStatus,
+    getHover: function () { return hover; }
+  };
+})(window);
