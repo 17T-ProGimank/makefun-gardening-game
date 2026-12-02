@@ -3,35 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sunpetal Acres — a gardening game</title>
+<title>Emberbrook Garden — a gardening game</title>
 <link rel="stylesheet" href="css/garden.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <h1>🌻 Sunpetal Acres</h1>
-    <p class="tagline">Plant, water, harvest — earn the Sunpetal Star before the season ends.</p>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><span class="brand-flower">&#127803;</span><span id="game-title">Emberbrook Garden</span></div>
+    <div class="top-stat" id="stat-day">Day 1 of 14</div>
+    <div class="top-stat" id="stat-season">Emberbrook Season</div>
+    <div class="top-stat" id="stat-weather">&#9728;&#65039; Sunny</div>
+    <div class="top-stat coins" id="stat-coins">&#129689; 40</div>
+    <div class="top-goal">
+      <div class="goal-line" id="goal-coins">Earned 0 / 300 &#129689;</div>
+      <div class="goal-line" id="goal-beauty">Beauty 0 / 40 &#127799;</div>
+      <div class="goal-bar"><div class="goal-fill" id="goal-fill"></div></div>
+    </div>
+  </header>
+
+  <div id="middle">
+    <aside id="left-panel" class="panel">
+      <h2>&#127793; Seed Pouch</h2>
+      <p class="panel-note">Click a seed to pick it, then plant with the trowel. Keys A&ndash;J pick seeds.</p>
+      <ul id="seed-list"></ul>
+      <h2>&#129530; Tools</h2>
+      <div id="tool-row">
+        <button class="tool-btn" data-tool="trowel" title="Plant the selected seed (key 1)">&#9935; Trowel</button>
+        <button class="tool-btn" data-tool="can" title="Water a bed (key 2)">&#128167; Watering Can</button>
+        <button class="tool-btn" data-tool="hand" title="Harvest a ready crop (key 3)">&#9995; Harvest Hand</button>
+        <button class="tool-btn" data-tool="compost" title="Clear pests &amp; restore soil (key 4)">&#127793; Compost <span id="compost-count">5</span></button>
+      </div>
+      <p class="panel-note" id="tool-hint">Trowel: click an empty bed to plant.</p>
+      <h2>&#127876; Festival Goal</h2>
+      <p class="panel-note">Earn <b>300 coins</b> and <b>40 beauty</b> by the end of Day 14 to win the Emberbrook Festival! Flowers give beauty. Ember Tomatoes pay double.</p>
+    </aside>
+
+    <main id="stage">
+      <canvas id="garden" width="720" height="600"></canvas>
+      <div id="stage-bar">
+        <span id="stage-status">Plant seeds, water them, harvest when they sparkle!</span>
+        <button id="end-day-btn" title="End the day (Enter)">&#127769; End Day (Enter)</button>
+      </div>
+    </main>
+
+    <aside id="right-panel" class="panel">
+      <h2>&#129521; Harvest Basket</h2>
+      <ul id="basket-list"></ul>
+      <div id="basket-total">Basket value: 0 coins</div>
+      <button id="sell-btn" title="Sell everything in the basket (key S)">Sell Basket (S)</button>
+      <h2>&#128722; Market Orders</h2>
+      <p class="panel-note">Fill orders for bonus coins. A new order arrives each morning.</p>
+      <div id="orders-board"></div>
+    </aside>
   </div>
-  <div class="stats">
-    <span id="day-label" class="stat">Day 1 of 14</span>
-    <span id="coins" class="stat coins">🪙 40</span>
-    <span id="earned" class="stat">Earned 0🪙 / 250🪙</span>
+
+  <footer id="calendar-strip" aria-label="Season calendar"></footer>
+</div>
+
+<div id="summary-overlay" class="overlay hidden">
+  <div class="overlay-card">
+    <h2 id="summary-title">Day 1 ends</h2>
+    <ul id="summary-lines"></ul>
+    <button id="summary-continue">Start Day 2 &rarr;</button>
   </div>
-</header>
-<main id="layout" class="layout">
-  <section class="garden-wrap">
-    <canvas id="garden-canvas" width="760" height="600"></canvas>
-    <p class="controls">
-      Click a bed with your tool · <b>1</b> Trowel · <b>2</b> Watering Can · <b>3</b> Harvest ·
-      <b>4</b> Compost · <b>A–F</b> pick a seed · <b>Enter</b> End Day · <b>S</b> Sell harvest
-    </p>
-    <p class="howto">
-      Seeds need watered days to grow — a bed only grows while its blue moisture bar is up.
-      Rain waters every bed for free. Rich soil (★★★) grows a bonus point each watered day.
-      Harvesting wears the soil down; compost restores it. Ember Tomatoes pay double all season.
-    </p>
-  </section>
-</main>
+</div>
+
+<div id="festival-overlay" class="overlay hidden">
+  <div class="overlay-card festival-card">
+    <h2 id="festival-title">&#127881; Emberbrook Festival!</h2>
+    <p id="festival-text"></p>
+    <div id="festival-stats"></div>
+    <button id="festival-continue">Keep Gardening</button>
+  </div>
+</div>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
