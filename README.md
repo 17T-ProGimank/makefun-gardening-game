@@ -1,49 +1,64 @@
-# 🌻 Sunpetal Acres — a gardening game
+# Emberbrook Garden 🌻
 
-[![make.fun · best-gardening-game-20261201-2200](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
-[![rank](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/rank.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
-[![reward](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/reward.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
+[![make.fun](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
+[![make.fun rank](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/rank.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
+[![make.fun reward](https://make.fun/badge/best-gardening-game-20261201-2200/17T-ProGimank/makefun-gardening-game/reward.svg)](https://make.fun/c/best-gardening-game-20261201-2200)
 
-[![make.fun](https://img.shields.io/badge/make.fun-bounty-7cb342)](https://make.fun/c/best-gardening-game-20261201-2200)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Node 22](https://img.shields.io/badge/Node-22%2B-339933)](https://nodejs.org/)
+A complete, original gardening game built for the [make.fun best gardening game bounty](https://make.fun/c/best-gardening-game-20261201-2200). Play it offline in any desktop browser — no network, no build step, no libraries.
 
-> Built for the [best gardening game bounty](https://make.fun/c/best-gardening-game-20261201-2200) on [make.fun](https://make.fun/r/m4psg5rh) — referral code `m4psg5rh`.
-
-Plant, water, harvest — and earn the Sunpetal Star before the 14-day season ends.
+> Built with make.fun — try it yourself with referral code **m4psg5rh**: https://make.fun/r/m4psg5rh
 
 ## How to play
 
-Serve `game/` with any static server (`node serve.ts`, then open
-http://localhost:8080) and play with mouse and keyboard — no network, no build step.
+Serve the game and open it in a desktop browser:
 
-- **Plant** with the trowel (key `1`): pick a seed in the Seed Shop, click an empty bed.
-- **Water** with the watering can (key `2`): a crop only grows on days its bed stays moist.
-- **Harvest** with the harvest hand (key `3`): pick crops that are Ready!, then sell the basket (`S`).
-- **Compost** (key `4`): enrich a bed's soil. Harvesting wears soil down; rich soil (★★★)
-  grows a bonus point each watered day.
-- **End Day** (`Enter`): night passes, watered crops grow, moisture drains. Rain waters every
-  bed for free.
+```sh
+cd game
+python3 -m http.server 8000
+# open http://localhost:8000
+```
 
-## The season's choices
+Or just open `game/index.html` after serving it from any static server.
 
-Six crops pay off on different schedules — fast cheap Sunpetal Radishes (2 watered days)
-up to slow, precious Golden Pumpkins (6 days). **Ember Tomatoes are the season's bounty crop
-and pay double.** Water and soil carry between days, so the real choice is what to plant now
-versus what the season rewards: a quick radish for coins today, or a pumpkin that needs six
-watered days before the season ends on day 14? Earn 250🪙 to win the Sunpetal Star.
+## The game
 
-## Layout
+You run a 30-bed garden through a 14-day season in Emberbrook. Plant seeds, water them, harvest when they sparkle, sell your produce, and win the festival.
 
-- `game/index.html` — the page; `game/css/garden.css` — the look
-- `game/js/crops.js` — crop definitions, bounty crop, season rules
-- `game/js/garden.js` — garden state: plots, moisture, soil, days, weather, selling
-- `game/js/render.js` — canvas drawing: beds, plants at every growth stage, the watering can
-- `game/js/ui.js` — side panels: tools, seed shop, harvest basket, season calendar, log
-- `game/js/input.js` — mouse + keyboard play
-- `game/js/main.js` — boots the game; `?demo=1..4` opens showcase gardens for screenshots
-- `main.ts` — the hand-in program (Node 22, stdlib only): copies `game/` + `screenshots/`
-  to `/output` and writes `/output/dossier.json`
+- **10 crops on different schedules (2–6 days):** Sunpetal Radish, Daisy, Cloud Carrot, Moonbean, Tulip, Ember Tomato (the season bounty — pays double), Starberry, Golden Corn, Sunflower and Pumpkin. Flowers earn beauty points.
+- **Market orders board:** fill orders for bonus coins; a fresh order arrives every morning.
+- **Pests:** aphids appear on random beds overnight — clear them with compost before the crop can grow again.
+- **Soil stars:** harvesting wears soil down; compost restores it to 3 stars for richer harvests.
+- **Weather that matters:** rain days water every bed for free; moisture carries between days, so a watered crop grows overnight.
+- **Festival goal:** earn **300 coins + 40 beauty by the end of Day 14** to win the Emberbrook Festival.
+
+## Controls
+
+- **Mouse:** click a bed to use the active tool; click a seed in the Seed Pouch to pick it.
+- **Keys 1–4:** Trowel / Watering Can / Harvest Hand / Compost
+- **Keys A–J:** pick a seed
+- **Enter:** end the day · **S:** sell the whole harvest basket
+
+## Files
+
+- `game/index.html` — page shell: top bar, seed pouch, garden canvas, basket, orders, season calendar
+- `game/css/garden.css` — bright cheerful styling, system fonts only
+- `game/js/crops.js` — the 10 crops, weather and the 14-day forecast
+- `game/js/garden.js` — the rules: planting, watering, harvesting, pests, soil, orders, days, festival
+- `game/js/render.js` — canvas drawing: soil beds, plants at every growth stage, the gardener with the watering can, droplets, sparkles, confetti
+- `game/js/input.js` — mouse clicks on beds and keyboard shortcuts
+- `game/js/ui.js` — HUD, seed list, basket, orders board, calendar strip, overlays
+- `game/js/main.js` — bootstrap, game loop, and `?shot=` staging for screenshots (`cover`, `planting`, `harvest`, `festival`)
+- `main.ts` — the Node 22 hand-in program (copies `game/` + `screenshots/` to `/output` and writes `dossier.json`)
+- `vendor/makefun-game.ts` — the make.fun library, copied unchanged from the kit
+
+## Screenshots
+
+Staged with the game's own code via `?shot=`:
+
+- `1-cover.jpg` — `?shot=cover`: Day 6, full garden, watering can in hand
+- `2-planting.jpg` — `?shot=planting`: Day 1, trowel out, first sprouts
+- `3-harvest.jpg` — `?shot=harvest`: Day 12, ready crops sparkling, basket full
+- `4-festival.jpg` — `?shot=festival`: Day 14, festival won, confetti
 
 ## License
 
