@@ -1,294 +1,151 @@
-/* garden.css — the look of Sunpetal Acres: warm soil, leafy greens,
-   and panels that stay out of the beds' way. */
-
-* { box-sizing: border-box; }
-
+/* Emberbrook Garden — bright, cheerful, warm-soil look. System fonts only, no network. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
 body {
-  margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: #f2f7e9;
-  color: #2f3b2c;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+  background: #ffe9a8;
+  background-image: radial-gradient(circle at 20% 10%, #fff6d8 0%, #ffe9a8 55%, #ffd98a 100%);
+  color: #3a2a12;
 }
+#app { width: 1280px; margin: 0 auto; padding: 10px 12px 12px; }
 
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 20px;
-  background: #3e6b34;
-  color: #fff;
-  flex-wrap: wrap;
+/* ---- top bar: day, season, weather, coins, festival goal ---- */
+#topbar {
+  display: flex; align-items: center; gap: 14px;
+  background: linear-gradient(#fff8e1, #ffedb8);
+  border: 3px solid #7cb342; border-radius: 14px;
+  padding: 8px 16px; box-shadow: 0 3px 0 #558b2f;
 }
-
-.brand h1 {
-  margin: 0;
-  font-size: 28px;
-  letter-spacing: 0.5px;
+.brand { font-size: 26px; font-weight: 800; color: #33691e; letter-spacing: 0.5px; }
+.brand-flower { margin-right: 6px; }
+.top-stat {
+  font-size: 17px; font-weight: 700; background: #ffffff;
+  border: 2px solid #aed581; border-radius: 20px; padding: 5px 12px; white-space: nowrap;
 }
+.top-stat.coins { background: #fff176; border-color: #f9a825; color: #5d4037; }
+.top-goal { margin-left: auto; min-width: 250px; }
+.goal-line { font-size: 14px; font-weight: 700; line-height: 1.35; }
+.goal-bar { height: 10px; background: #dcedc8; border: 1px solid #9ccc65; border-radius: 6px; margin-top: 3px; overflow: hidden; }
+.goal-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffb300, #ff7043); transition: width 0.4s; }
 
-.tagline {
-  margin: 2px 0 0;
-  font-size: 13px;
-  opacity: 0.9;
-}
-
-.stats {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.stat {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  padding: 7px 14px;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.stat.coins {
-  background: #ffd54f;
-  color: #4e342e;
-}
-
-.layout {
-  display: flex;
-  gap: 16px;
-  padding: 16px 20px;
-  max-width: 1280px;
-  margin: 0 auto;
-  align-items: flex-start;
-}
-
-.garden-wrap {
-  flex: 0 0 760px;
-}
-
-#garden-canvas {
-  display: block;
-  width: 760px;
-  height: 600px;
-  border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(46, 80, 40, 0.25);
-  cursor: pointer;
-  background: #8fce7d;
-}
-
-.controls {
-  margin: 10px 2px 4px;
-  font-size: 13px;
-}
-
-.howto {
-  margin: 4px 2px 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #5a6b57;
-}
-
-.panels {
-  flex: 1;
-  min-width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
+/* ---- middle row: seed pouch | garden | basket + orders ---- */
+#middle { display: flex; gap: 12px; margin-top: 10px; align-items: stretch; }
 .panel {
-  background: #fff;
-  border: 1px solid #d8e2cc;
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: 0 2px 8px rgba(46, 80, 40, 0.08);
+  background: #fffdf5; border: 3px solid #7cb342; border-radius: 14px;
+  padding: 10px 12px; box-shadow: 0 3px 0 #558b2f;
+}
+#left-panel { width: 248px; flex: none; }
+#right-panel { width: 268px; flex: none; }
+.panel h2 { font-size: 18px; color: #33691e; margin: 4px 0 6px; }
+.panel h2:not(:first-child) { margin-top: 10px; }
+.panel-note { font-size: 13px; line-height: 1.45; color: #6d4c41; margin-bottom: 4px; }
+
+/* seed list */
+#seed-list { list-style: none; }
+#seed-list li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 8px; margin-bottom: 4px; border-radius: 10px;
+  border: 2px solid #dcedc8; background: #f9fbe7; cursor: pointer;
+}
+#seed-list li:hover { border-color: #8bc34a; }
+#seed-list li.selected { border-color: #ff7043; background: #fff3e0; box-shadow: 0 0 0 2px #ffccbc; }
+#seed-list li.empty { opacity: 0.55; }
+.seed-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; border: 2px solid rgba(0,0,0,0.25); }
+.seed-name { font-size: 14px; font-weight: 700; line-height: 1.15; }
+.seed-sub { font-size: 11px; color: #8d6e63; }
+.seed-count { margin-left: auto; font-size: 15px; font-weight: 800; color: #33691e; }
+.seed-buy {
+  font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 8px;
+  border: 2px solid #f9a825; background: #fff176; color: #5d4037; cursor: pointer;
+}
+.seed-buy:hover { background: #ffe082; }
+.seed-key {
+  display: inline-block; min-width: 16px; text-align: center; font-size: 11px; font-weight: 800;
+  background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 4px; padding: 0 3px; margin-right: 2px;
 }
 
-.panel h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  color: #3e6b34;
+/* tools */
+#tool-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-btn {
+  font-family: inherit; font-size: 13px; font-weight: 700; padding: 7px 9px;
+  border-radius: 10px; border: 2px solid #aed581; background: #f1f8e9;
+  color: #33691e; cursor: pointer;
 }
+.tool-btn:hover { background: #dcedc8; }
+.tool-btn.active { background: #ff7043; border-color: #e64a19; color: #fff; }
 
-.hint {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: #7a8a76;
+/* garden stage */
+#stage { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+#garden {
+  display: block; width: 100%; height: auto; border-radius: 14px;
+  border: 3px solid #7cb342; box-shadow: 0 3px 0 #558b2f; cursor: pointer;
+  background: #8bc34a;
 }
-
-.tool-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+#stage-bar { display: flex; align-items: center; gap: 10px; }
+#stage-status { font-size: 14px; font-weight: 700; color: #33691e; flex: 1; }
+#end-day-btn, #sell-btn, #summary-continue, #festival-continue {
+  font-family: inherit; font-size: 16px; font-weight: 800; padding: 9px 16px;
+  border-radius: 12px; border: 2px solid #e64a19; background: #ff7043; color: #fff;
+  cursor: pointer; box-shadow: 0 3px 0 #bf360c;
 }
+#end-day-btn:hover, #sell-btn:hover { background: #ff8a65; }
+#end-day-btn:active, #sell-btn:active { transform: translateY(2px); box-shadow: none; }
 
-.tool-btn, .buy-btn, .sell-btn, .end-day-btn, .again-btn {
-  border: 1px solid #c8d8bd;
-  background: #f6f9f0;
-  border-radius: 9px;
-  padding: 9px 10px;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  color: #2f3b2c;
+/* basket + orders */
+#basket-list { list-style: none; min-height: 60px; }
+#basket-list li {
+  display: flex; justify-content: space-between; font-size: 14px; font-weight: 700;
+  padding: 4px 6px; border-bottom: 1px dashed #c5e1a5;
 }
-
-.tool-btn:hover, .buy-btn:hover, .sell-btn:hover { background: #eef4e2; }
-
-.tool-btn.active {
-  background: #3e6b34;
-  color: #fff;
-  border-color: #3e6b34;
+#basket-list li.empty-note { color: #a1887f; font-weight: 400; border-bottom: none; }
+#basket-total { font-size: 14px; font-weight: 800; margin: 6px 0; color: #5d4037; }
+#sell-btn { width: 100%; background: #ffb300; border-color: #ff8f00; color: #4e342e; box-shadow: 0 3px 0 #ff8f00; }
+#sell-btn:disabled { opacity: 0.45; cursor: default; }
+.order-card {
+  border: 2px solid #ffe082; background: #fffde7; border-radius: 10px;
+  padding: 7px 9px; margin-bottom: 7px;
 }
-
-.seed-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.order-card.filled { border-color: #66bb6a; background: #e8f5e9; }
+.order-title { font-size: 14px; font-weight: 800; }
+.order-progress { font-size: 13px; color: #6d4c41; margin: 2px 0 5px; }
+.order-fill {
+  font-family: inherit; font-size: 13px; font-weight: 800; padding: 5px 10px;
+  border-radius: 8px; border: 2px solid #43a047; background: #66bb6a; color: #fff; cursor: pointer;
 }
+.order-fill:disabled { opacity: 0.45; cursor: default; }
+.order-done { font-size: 13px; font-weight: 800; color: #2e7d32; }
 
-.seed-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid #c8d8bd;
-  background: #fbfdf6;
-  border-radius: 9px;
-  padding: 8px 10px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  text-align: left;
-  color: #2f3b2c;
+/* ---- bottom season calendar strip ---- */
+#calendar-strip {
+  display: flex; gap: 6px; margin-top: 10px;
+  background: #fffdf5; border: 3px solid #7cb342; border-radius: 14px;
+  padding: 6px 10px; box-shadow: 0 3px 0 #558b2f;
 }
-
-.seed-card.selected {
-  border-color: #3e6b34;
-  background: #e6f0da;
-  box-shadow: 0 0 0 2px #3e6b34 inset;
+.cal-cell {
+  flex: 1; text-align: center; border-radius: 10px; padding: 4px 2px 3px;
+  border: 2px solid #dcedc8; background: #f9fbe7;
 }
+.cal-cell .cal-day { font-size: 12px; font-weight: 800; color: #33691e; }
+.cal-cell .cal-wx { font-size: 20px; line-height: 1.2; }
+.cal-cell .cal-label { font-size: 10px; color: #8d6e63; }
+.cal-cell.past { opacity: 0.55; }
+.cal-cell.today { border-color: #ff7043; background: #fff3e0; box-shadow: 0 0 0 2px #ffccbc; }
+.cal-cell.festival-day { border-color: #ab47bc; background: #f3e5f5; }
 
-.seed-card.bounty .seed-name::after {
-  content: " ⭐";
-}
-
-.seed-count { color: #7a8a76; font-size: 12px; }
-
-.buy-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.buy-btn { flex: 1; }
-
-.basket-list p { margin: 4px 0; font-size: 14px; }
-.basket-list .empty { color: #7a8a76; font-size: 13px; }
-
-.sell-btn {
-  width: 100%;
-  margin-top: 8px;
-  background: #ffd54f;
-  border-color: #e0a800;
-  font-weight: 700;
-}
-
-.sell-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.calendar {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
-}
-
-.cal-day {
-  text-align: center;
-  font-size: 13px;
-  padding: 7px 2px;
-  border-radius: 8px;
-  background: #f2f7e9;
-  border: 1px solid #dfe8d2;
-}
-
-.cal-day.past { opacity: 0.45; }
-.cal-day.today {
-  background: #ffd54f;
-  border-color: #e0a800;
-  font-weight: 800;
-}
-
-.bounty, .goal {
-  margin: 10px 0 4px;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.goal-bar {
-  height: 10px;
-  background: #e8efe0;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.goal-fill {
-  height: 100%;
-  width: 0;
-  background: #7cb342;
-  transition: width 0.3s;
-}
-
-.end-day-btn {
-  width: 100%;
-  background: #5d4037;
-  color: #fff;
-  border-color: #5d4037;
-  font-weight: 700;
-  font-size: 15px;
-  padding: 12px;
-}
-
-.end-day-btn:disabled { opacity: 0.5; cursor: default; }
-
-.log {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #55654f;
-  max-height: 150px;
-  overflow: hidden;
-}
-
-.log li { margin-bottom: 3px; }
-.log li:first-child { color: #2f3b2c; font-weight: 600; }
-
+/* ---- overlays ---- */
 .overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(30, 45, 25, 0.72);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #fff;
-  z-index: 10;
+  position: fixed; inset: 0; background: rgba(62, 39, 35, 0.55);
+  display: flex; align-items: center; justify-content: center; z-index: 50;
 }
-
 .overlay.hidden { display: none; }
-
-.overlay h2 { margin: 0; font-size: 34px; }
-.overlay-stars { font-size: 40px; margin: 0; color: #ffd54f; letter-spacing: 6px; }
-.overlay-text { font-size: 16px; margin: 0 0 8px; }
-
-.again-btn {
-  background: #ffd54f;
-  border-color: #e0a800;
-  font-weight: 700;
-  padding: 12px 22px;
-  font-size: 15px;
+.overlay-card {
+  background: #fffdf5; border: 4px solid #7cb342; border-radius: 18px;
+  padding: 22px 28px; width: 460px; box-shadow: 0 8px 0 rgba(0,0,0,0.25);
 }
+.overlay-card h2 { font-size: 24px; color: #33691e; margin-bottom: 10px; }
+.overlay-card ul { list-style: none; margin-bottom: 14px; }
+.overlay-card li { font-size: 15px; line-height: 1.6; }
+.overlay-card p { font-size: 15px; line-height: 1.6; margin-bottom: 10px; }
+.festival-card { border-color: #ab47bc; text-align: center; }
+.festival-card h2 { color: #7b1fa2; font-size: 28px; }
+#festival-stats { font-size: 16px; font-weight: 800; margin-bottom: 14px; line-height: 1.7; }
