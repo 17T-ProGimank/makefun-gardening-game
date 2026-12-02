@@ -1,51 +1,69 @@
-// input.js — mouse and keyboard play: click a bed with the chosen tool,
-// number keys switch tools, Enter ends the day, S sells the harvest.
+// input.js — mouse clicks on the garden beds and keyboard shortcuts.
+// One clear job: turn player gestures into game actions, nothing else.
 
-import { CROP_ORDER } from './crops.js';
-import { plotAt } from './render.js';
+import { CROPS } from './crops.js';
+import { applyTool } from './garden.js';
+import { plotAtPoint } from './render.js';
 
-export function attachInput(canvas, garden, ui, actions) {
-  function canvasPoint(event) {
+// Wire the canvas: hover tracks the gardener's bed, click uses the active tool.
+export function attachCanvasInput(canvas, state, onAction) {
+  canvas.addEventListener('mousemove', (ev) => {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (event.clientX - rect.left) * scaleX,
-      y: (event.clientY - rect.top) * scaleY,
-    };
-  }
-
-  canvas.addEventListener('mousemove', (event) => {
-    const p = canvasPoint(event);
-    ui.mouse = p;
-    ui.hoverPlot = plotAt(p.x, p.y);
+    const px = ((ev.clientX - rect.left) / rect.width) * canvas.width;
+    const py = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    const hit = plotAtPoint(px, py);
+    if (hit !== state.hover) state.hover = hit;
   });
-
   canvas.addEventListener('mouseleave', () => {
-    ui.mouse = { x: -1, y: -1 };
-    ui.hoverPlot = -1;
+    state.hover = -1;
   });
-
-  canvas.addEventListener('click', (event) => {
-    const p = canvasPoint(event);
-    const index = plotAt(p.x, p.y);
-    if (index < 0) return;
-    ui.selectedPlot = index;
-    actions.useTool(index);
+  canvas.addEventListener('click', (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = ((ev.clientX - rect.left) / rect.width) * canvas.width;
+    const py = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    const hit = plotAtPoint(px, py);
+    if (hit < 0) return;
+    onAction(applyTool(state, hit));
   });
+}
 
-  document.addEventListener('keydown', (event) => {
-    if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA')) return;
-    const key = event.key.toLowerCase();
-    if (key === '1') actions.selectTool('trowel');
-    else if (key === '2') actions.selectTool('can');
-    else if (key === '3') actions.selectTool('harvest');
-    else if (key === '4') actions.selectTool('compost');
-    else if (key === 'enter') actions.endDay();
-    else if (key === 's') actions.sellHarvest();
-    else if (key >= 'a' && key <= 'f') {
-      const cropId = CROP_ORDER[key.charCodeAt(0) - 97];
-      if (cropId) actions.selectSeed(cropId);
+// Keyboard: 1–4 tools, A–J seeds, Enter ends the day, S sells the basket.
+export function attachKeyboard(state, callbacks) {
+  const toolKeys = { 1: 'trowel', 2: 'can', 3: 'hand', 4: 'compost' };
+  window.addEventListener('keydown', (ev) => {
+    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
+    const key = ev.key.toLowerCase();
+    if (toolKeys[ev.key]) {
+      state.tool = toolKeys[ev.key];
+      callbacks.onToolChange(state.tool);
+      ev.preventDefault();
+      return;
     }
+    const seed = CROPS.find((c) => c.key.toLowerCase() === key);
+    if (seed) {
+      callbacks.onSeedSelect(seed.id);
+      ev.preventDefault();
+      return;
+    }
+    if (ev.key === 'Enter') {
+      callbacks.onEndDay();
+      ev.preventDefault();
+      return;
+    }
+    if (key === 's') {
+      callbacks.onSell();
+      ev.preventDefault();
+    }
+  });
+}
+
+// Tool buttons in the left panel: click to switch tools.
+export function attachToolButtons(state, onToolChange) {
+  const buttons = document.querySelectorAll('.tool-btn');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.tool = btn.dataset.tool;
+      onToolChange(state.tool);
+    });
   });
 }

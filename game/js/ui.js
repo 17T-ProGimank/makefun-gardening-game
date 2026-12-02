@@ -1,184 +1,264 @@
-// ui.js — the side panels around the beds: tools, seed shop and inventory,
-// harvest basket, the season calendar and the day log.
+// ui.js — every DOM panel around the canvas: the top bar, seed pouch, harvest
+// basket, market orders and the 14-day season calendar, plus the day-summary
+// and festival overlays. The canvas itself is render.js's job.
 
-import { BOUNTY_CROP_ID, CROP_ORDER, CROPS, SEASON_DAYS, SEASON_GOAL_COINS, sellPriceOf } from './crops.js';
-import { SEASON_GOAL_COINS as GOAL } from './crops.js';
-import { WEATHER_LABEL, harvestCount, seasonStars, weatherForDay } from './garden.js';
+import {
+  CROPS, CROP_BY_ID, FESTIVAL_BEAUTY_GOAL, FESTIVAL_COIN_GOAL,
+  FORECAST, SEASON_DAYS, WEATHER,
+} from './crops.js';
+import {
+  TOOLS, basketValue, buySeed, fillOrder, isReady, selectSeed, sellBasket,
+} from './garden.js';
 
-export const TOOLS = [
-  { id: 'trowel', name: 'Trowel', icon: '⛏', key: '1', hint: 'Plant seeds / clear wilted plants' },
-  { id: 'can', name: 'Watering Can', icon: '💧', key: '2', hint: 'Water a planted bed' },
-  { id: 'harvest', name: 'Harvest Hand', icon: '✋', key: '3', hint: 'Pick crops that are Ready!' },
-  { id: 'compost', name: 'Compost', icon: '🌱', key: '4', hint: 'Enrich a bed’s soil (uses 1 compost)' },
-];
+let els = null;
 
-const WEATHER_ICON = { sun: '☀️', cloud: '☁️', rain: '🌧️' };
-
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function $(id) {
+  return document.getElementById(id);
 }
 
-export function buildPanels(root, state, handlers) {
-  const aside = el('aside', 'panels');
-  root.appendChild(aside);
-
-  // Tools.
-  const toolsBox = el('section', 'panel');
-  toolsBox.appendChild(el('h2', '', 'Tools'));
-  const toolRow = el('div', 'tool-row');
-  for (const tool of TOOLS) {
-    const btn = el('button', 'tool-btn', `${tool.icon} ${tool.name}`);
-    btn.dataset.tool = tool.id;
-    btn.title = `${tool.hint}  [key ${tool.key}]`;
-    btn.addEventListener('click', () => handlers.selectTool(tool.id));
-    toolRow.appendChild(btn);
-  }
-  toolsBox.appendChild(toolRow);
-  toolsBox.appendChild(el('p', 'hint', 'Click a bed with the chosen tool. Keys 1–4 switch tools.'));
-  aside.appendChild(toolsBox);
-
-  // Seed shop + seed inventory.
-  const shopBox = el('section', 'panel');
-  shopBox.appendChild(el('h2', '', 'Seed Shop & Seeds'));
-  const seedList = el('div', 'seed-list');
-  for (const id of CROP_ORDER) {
-    const crop = CROPS[id];
-    const card = el('button', 'seed-card');
-    card.dataset.crop = id;
-    card.addEventListener('click', () => handlers.selectSeed(id));
-    const name = el('span', 'seed-name', `${crop.short} — ${crop.seedCost}🪙`);
-    const count = el('span', 'seed-count', '');
-    card.append(name, count);
-    seedList.appendChild(card);
-  }
-  shopBox.appendChild(seedList);
-  const buyRow = el('div', 'buy-row');
-  const buyBtn = el('button', 'buy-btn', 'Buy selected seed');
-  buyBtn.addEventListener('click', handlers.buySelectedSeed);
-  const compostBtn = el('button', 'buy-btn', `Buy compost (5🪙)`);
-  compostBtn.addEventListener('click', handlers.buyCompost);
-  buyRow.append(buyBtn, compostBtn);
-  shopBox.appendChild(buyRow);
-  shopBox.appendChild(el('p', 'hint', 'Click a seed to choose it, then plant with the trowel.'));
-  aside.appendChild(shopBox);
-
-  // Harvest basket.
-  const basketBox = el('section', 'panel');
-  basketBox.appendChild(el('h2', '', 'Harvest Basket'));
-  const basketList = el('div', 'basket-list');
-  basketBox.appendChild(basketList);
-  const sellBtn = el('button', 'sell-btn', 'Sell all harvest');
-  sellBtn.addEventListener('click', handlers.sellHarvest);
-  basketBox.appendChild(sellBtn);
-  aside.appendChild(basketBox);
-
-  // Season calendar.
-  const calBox = el('section', 'panel');
-  calBox.appendChild(el('h2', '', 'Season Calendar — Sunpetal Season'));
-  const calGrid = el('div', 'calendar');
-  for (let d = 1; d <= SEASON_DAYS; d++) {
-    const cell = el('div', 'cal-day');
-    cell.dataset.day = String(d);
-    calGrid.appendChild(cell);
-  }
-  calBox.appendChild(calGrid);
-  const bounty = el('p', 'bounty', `⭐ Bounty crop: ${CROPS[BOUNTY_CROP_ID].name} pays DOUBLE this season!`);
-  calBox.appendChild(bounty);
-  const goal = el('p', 'goal', '');
-  calBox.appendChild(goal);
-  const goalBar = el('div', 'goal-bar');
-  goalBar.appendChild(el('div', 'goal-fill'));
-  calBox.appendChild(goalBar);
-  aside.appendChild(calBox);
-
-  // End day + log.
-  const dayBox = el('section', 'panel');
-  const endBtn = el('button', 'end-day-btn', '🌙 End Day  [Enter]');
-  endBtn.addEventListener('click', handlers.endDay);
-  dayBox.appendChild(endBtn);
-  const logList = el('ul', 'log');
-  dayBox.appendChild(logList);
-  aside.appendChild(dayBox);
-
-  // Season-end overlay.
-  const overlay = el('div', 'overlay hidden');
-  overlay.appendChild(el('h2', '', 'Season Complete!'));
-  overlay.appendChild(el('p', 'overlay-stars', ''));
-  overlay.appendChild(el('p', 'overlay-text', ''));
-  const againBtn = el('button', 'again-btn', '↻ Play a new season');
-  againBtn.addEventListener('click', handlers.newSeason);
-  overlay.appendChild(againBtn);
-  root.appendChild(overlay);
-
-  return { aside, toolRow, seedList, basketList, sellBtn, calGrid, goal, goalBar, endBtn, logList, overlay };
+export function initUI(state, callbacks) {
+  els = {
+    day: $('stat-day'),
+    weather: $('stat-weather'),
+    coins: $('stat-coins'),
+    goalCoins: $('goal-coins'),
+    goalBeauty: $('goal-beauty'),
+    goalFill: $('goal-fill'),
+    seedList: $('seed-list'),
+    compostCount: $('compost-count'),
+    toolHint: $('tool-hint'),
+    status: $('stage-status'),
+    basketList: $('basket-list'),
+    basketTotal: $('basket-total'),
+    sellBtn: $('sell-btn'),
+    ordersBoard: $('orders-board'),
+    calendar: $('calendar-strip'),
+    summaryOverlay: $('summary-overlay'),
+    summaryTitle: $('summary-title'),
+    summaryLines: $('summary-lines'),
+    summaryContinue: $('summary-continue'),
+    festivalOverlay: $('festival-overlay'),
+    festivalTitle: $('festival-title'),
+    festivalText: $('festival-text'),
+    festivalStats: $('festival-stats'),
+    festivalContinue: $('festival-continue'),
+    endDayBtn: $('end-day-btn'),
+  };
+  buildCalendar();
+  els.endDayBtn.addEventListener('click', callbacks.onEndDay);
+  els.sellBtn.addEventListener('click', () => {
+    setStatus(sellBasket(state));
+    refreshAll(state);
+  });
+  els.summaryContinue.addEventListener('click', () => {
+    els.summaryOverlay.classList.add('hidden');
+    if (state.seasonOver) showFestival(state);
+  });
+  els.festivalContinue.addEventListener('click', () => {
+    els.festivalOverlay.classList.add('hidden');
+  });
+  refreshAll(state);
 }
 
-export function refreshPanels(refs, garden, ui) {
-  // Tools.
-  for (const btn of refs.toolRow.querySelectorAll('.tool-btn')) {
-    btn.classList.toggle('active', btn.dataset.tool === ui.tool);
+export function setStatus(text) {
+  if (els && text) els.status.textContent = text;
+}
+
+export function refreshAll(state) {
+  if (!els) return;
+  refreshTopBar(state);
+  refreshSeedList(state);
+  refreshBasket(state);
+  refreshOrders(state);
+  refreshCalendar(state);
+  refreshTools(state);
+}
+
+function refreshTopBar(state) {
+  els.day.textContent = `Day ${Math.min(state.day, SEASON_DAYS)} of ${SEASON_DAYS}`;
+  const w = WEATHER[state.weather];
+  els.weather.textContent = `${w.icon} ${w.label}`;
+  els.coins.textContent = `\u{1FA99} ${state.coins}`;
+  els.goalCoins.textContent = `Earned ${state.earned} / ${FESTIVAL_COIN_GOAL} \u{1FA99}`;
+  els.goalBeauty.textContent = `Beauty ${state.beauty} / ${FESTIVAL_BEAUTY_GOAL} \u{1F33F}`;
+  const coinPart = Math.min(1, state.earned / FESTIVAL_COIN_GOAL);
+  const beautyPart = Math.min(1, state.beauty / FESTIVAL_BEAUTY_GOAL);
+  els.goalFill.style.width = `${Math.round(((coinPart + beautyPart) / 2) * 100)}%`;
+}
+
+function refreshSeedList(state) {
+  els.seedList.innerHTML = '';
+  for (const crop of CROPS) {
+    const count = state.seeds[crop.id] || 0;
+    const li = document.createElement('li');
+    if (state.selectedSeed === crop.id) li.classList.add('selected');
+    if (count === 0) li.classList.add('empty');
+    const dot = document.createElement('span');
+    dot.className = 'seed-dot';
+    dot.style.background = crop.fruit;
+    const mid = document.createElement('span');
+    const name = document.createElement('span');
+    name.className = 'seed-name';
+    name.textContent = crop.name;
+    const sub = document.createElement('div');
+    sub.className = 'seed-sub';
+    const keyBadge = document.createElement('span');
+    keyBadge.className = 'seed-key';
+    keyBadge.textContent = crop.key;
+    sub.append(keyBadge, document.createTextNode(`${crop.days}d · ${crop.blurb}`));
+    mid.append(name, sub);
+    const countEl = document.createElement('span');
+    countEl.className = 'seed-count';
+    countEl.textContent = `×${count}`;
+    const buy = document.createElement('button');
+    buy.className = 'seed-buy';
+    buy.textContent = `Buy ${crop.cost}🪙`;
+    buy.title = `Buy one ${crop.name} seed for ${crop.cost} coins`;
+    buy.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setStatus(buySeed(state, crop.id));
+      refreshAll(state);
+    });
+    li.append(dot, mid, countEl, buy);
+    li.addEventListener('click', () => {
+      selectSeed(state, crop.id);
+      setStatus(`${crop.name} selected — plant it with the trowel.`);
+      refreshAll(state);
+    });
+    els.seedList.append(li);
   }
-  // Seeds.
-  for (const card of refs.seedList.querySelectorAll('.seed-card')) {
-    const id = card.dataset.crop;
-    const crop = CROPS[id];
-    const owned = garden.seeds[id] || 0;
-    card.querySelector('.seed-count').textContent = `own ${owned}`;
-    card.classList.toggle('selected', ui.selectedSeed === id);
-    card.classList.toggle('bounty', id === BOUNTY_CROP_ID);
-    card.title = `${crop.name}: ${crop.blurb} Needs ${crop.days} watered days. Sells for ${sellPriceOf(crop)}🪙${id === BOUNTY_CROP_ID ? ' (bounty ×2!)' : ''}.`;
+  els.compostCount.textContent = state.compost;
+}
+
+function refreshBasket(state) {
+  els.basketList.innerHTML = '';
+  const ids = Object.keys(state.basket);
+  if (ids.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'empty-note';
+    li.textContent = 'Nothing harvested yet — ready crops sparkle!';
+    els.basketList.append(li);
   }
-  // Harvest basket.
-  refs.basketList.innerHTML = '';
-  const entries = Object.entries(garden.harvest).filter(([, n]) => n > 0);
-  if (entries.length === 0) {
-    refs.basketList.appendChild(el('p', 'empty', 'Nothing harvested yet — pick a Ready! crop.'));
-  } else {
-    for (const [id, n] of entries) {
-      const crop = CROPS[id];
-      refs.basketList.appendChild(el('p', 'basket-item', `${crop.name} × ${n} — ${sellPriceOf(crop)}🪙 each`));
+  for (const id of ids) {
+    const crop = CROP_BY_ID[id];
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = `${crop.name} ×${state.basket[id]}`;
+    const value = document.createElement('span');
+    value.textContent = `${crop.sell * state.basket[id] * (crop.bounty ? 2 : 1)}🪙`;
+    li.append(name, value);
+    els.basketList.append(li);
+  }
+  const total = basketValue(state);
+  els.basketTotal.textContent = `Basket value: ${total} coins${total > 0 ? ' — press S to sell!' : ''}`;
+  els.sellBtn.disabled = total <= 0;
+}
+
+function refreshOrders(state) {
+  els.ordersBoard.innerHTML = '';
+  state.orders.forEach((order, slot) => {
+    const crop = CROP_BY_ID[order.cropId];
+    const card = document.createElement('div');
+    card.className = `order-card${order.filled ? ' filled' : ''}`;
+    const title = document.createElement('div');
+    title.className = 'order-title';
+    title.textContent = `${crop.name} ×${order.qty}`;
+    const progress = document.createElement('div');
+    progress.className = 'order-progress';
+    const have = state.basket[order.cropId] || 0;
+    progress.textContent = order.filled
+      ? `Filled! +${order.reward} coins`
+      : `Have ${have}/${order.qty} · pays ${order.reward} coins`;
+    card.append(title, progress);
+    if (order.filled) {
+      const done = document.createElement('span');
+      done.className = 'order-done';
+      done.textContent = '✓ Filled — a new order comes tomorrow';
+      card.append(done);
+    } else {
+      const fill = document.createElement('button');
+      fill.className = 'order-fill';
+      fill.textContent = 'Fill Order';
+      fill.disabled = have < order.qty;
+      fill.addEventListener('click', () => {
+        setStatus(fillOrder(state, slot));
+        refreshAll(state);
+      });
+      card.append(fill);
     }
-  }
-  refs.sellBtn.disabled = harvestCount(garden) === 0;
-  refs.sellBtn.textContent = `Sell all harvest (${harvestCount(garden)} items)`;
-  // Calendar.
-  for (const cell of refs.calGrid.querySelectorAll('.cal-day')) {
-    const d = Number(cell.dataset.day);
-    const weather = weatherForDay(d);
-    cell.classList.toggle('past', d < garden.day);
-    cell.classList.toggle('today', d === garden.day && !garden.over);
-    cell.textContent = `${WEATHER_ICON[weather]} ${d}`;
-    cell.title = `Day ${d}: ${WEATHER_LABEL[weather]}`;
-  }
-  refs.goal.textContent = `Season goal: earn ${SEASON_GOAL_COINS}🪙 — you have ${garden.earned}🪙 (${garden.day > SEASON_DAYS ? 'done' : `day ${Math.min(garden.day, SEASON_DAYS)} of ${SEASON_DAYS}`})`;
-  refs.goalBar.querySelector('.goal-fill').style.width = `${Math.min(100, (garden.earned / GOAL) * 100)}%`;
-  // End day + log.
-  refs.endBtn.disabled = garden.over;
-  refs.endBtn.textContent = garden.over ? 'Season over' : `🌙 End Day ${garden.day}  [Enter]`;
-  refs.logList.innerHTML = '';
-  for (const line of garden.log.slice(0, 8)) {
-    refs.logList.appendChild(el('li', '', line));
-  }
-  // Overlay.
-  if (garden.over) {
-    refs.overlay.classList.remove('hidden');
-    const stars = seasonStars(garden);
-    refs.overlay.querySelector('.overlay-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-    refs.overlay.querySelector('.overlay-text').textContent =
-      `You earned ${garden.earned} coins in ${SEASON_DAYS} days. ` +
-      (stars === 3 ? 'The Sunpetal Star shines on your garden!' : 'Try a new season and beat your score!');
-  } else {
-    refs.overlay.classList.add('hidden');
+    els.ordersBoard.append(card);
+  });
+}
+
+function buildCalendar() {
+  els.calendar.innerHTML = '';
+  for (let d = 1; d <= SEASON_DAYS; d += 1) {
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell';
+    cell.id = `cal-day-${d}`;
+    const w = WEATHER[FORECAST[d - 1]];
+    const dayEl = document.createElement('div');
+    dayEl.className = 'cal-day';
+    dayEl.textContent = d === SEASON_DAYS ? `Day ${d} 🎉` : `Day ${d}`;
+    const wxEl = document.createElement('div');
+    wxEl.className = 'cal-wx';
+    wxEl.textContent = w.icon;
+    const labelEl = document.createElement('div');
+    labelEl.className = 'cal-label';
+    labelEl.textContent = w.label;
+    cell.append(dayEl, wxEl, labelEl);
+    if (d === SEASON_DAYS) cell.classList.add('festival-day');
+    els.calendar.append(cell);
   }
 }
 
-export function refreshHeader(garden) {
-  document.getElementById('coins').textContent = `🪙 ${garden.coins}`;
-  document.getElementById('day-label').textContent = garden.over
-    ? 'Season complete'
-    : `Day ${garden.day} of ${SEASON_DAYS} — ${WEATHER_LABEL[weatherForDay(garden.day)]}`;
-  document.getElementById('earned').textContent = `Earned ${garden.earned}🪙 / ${SEASON_GOAL_COINS}🪙`;
+function refreshCalendar(state) {
+  for (let d = 1; d <= SEASON_DAYS; d += 1) {
+    const cell = $(`cal-day-${d}`);
+    if (!cell) continue;
+    cell.classList.toggle('past', d < state.day);
+    cell.classList.toggle('today', d === state.day && !state.seasonOver);
+  }
+}
+
+export function refreshTools(state) {
+  document.querySelectorAll('.tool-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tool === state.tool);
+  });
+  if (els) els.toolHint.textContent = TOOLS[state.tool].hint;
+}
+
+export function showDaySummary(state, summary) {
+  const readyCount = state.plots.filter(isReady).length;
+  els.summaryTitle.textContent = state.seasonOver
+    ? 'The Season Ends'
+    : `Day ${summary.day} ends — Day ${state.day} begins`;
+  els.summaryLines.innerHTML = '';
+  for (const line of summary.lines) {
+    const li = document.createElement('li');
+    li.textContent = `• ${line}`;
+    els.summaryLines.append(li);
+  }
+  const extra = document.createElement('li');
+  extra.textContent = `• ${readyCount} crop(s) ready to harvest now.`;
+  els.summaryLines.append(extra);
+  els.summaryContinue.textContent = state.seasonOver
+    ? 'See the Festival Result →'
+    : `Start Day ${state.day} →`;
+  els.summaryOverlay.classList.remove('hidden');
+}
+
+export function showFestival(state) {
+  const won = state.festivalMet;
+  els.festivalTitle.textContent = won
+    ? '🎉 Emberbrook Festival — You Did It!'
+    : '🌻 The Season Ends';
+  els.festivalText.textContent = won
+    ? 'The festival crowd cheers your garden! You earned 300 coins and 40 beauty before the last day — the Emberbrook Festival is yours.'
+    : 'The festival judges loved the garden, but the goal slipped away this season. Plant more flowers and fill more orders — try again for 300 coins and 40 beauty!';
+  els.festivalStats.innerHTML =
+    `Coins earned: ${state.earned} / ${FESTIVAL_COIN_GOAL}<br>` +
+    `Beauty: ${state.beauty} / ${FESTIVAL_BEAUTY_GOAL}<br>` +
+    `Coins in pocket: ${state.coins}`;
+  els.festivalOverlay.classList.remove('hidden');
 }
